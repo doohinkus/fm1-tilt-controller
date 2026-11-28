@@ -221,6 +221,22 @@ function sendPad(event, force = false) {
 }
 
 function wireEvents() {
+  const midiweb = window.midiweb;
+  const btSetup = $('bt-setup');
+  const canOpenBluetoothSetup = Boolean(
+    midiweb?.bluetoothMIDIAvailable && typeof midiweb.openBluetoothMIDI === 'function'
+  );
+  btSetup.disabled = !canOpenBluetoothSetup;
+  btSetup.title = canOpenBluetoothSetup ? '' : 'Requires MIDIWeb Browser 2.0.7+ on iPhone/iPad';
+  btSetup.addEventListener('click', () => {
+    // Must be called synchronously from the tap; MIDIWeb presents its dialog.
+    if (!midiweb?.openBluetoothMIDI?.()) {
+      $('status').textContent = 'Bluetooth MIDI setup needs MIDIWeb Browser 2.0.7+ on iPhone/iPad.';
+      return;
+    }
+    $('status').textContent = 'Bluetooth MIDI setup opened. Connect the FM-1 there, then select it as the output.';
+  });
+
   $('connect').addEventListener('click', async () => {
     try {
       const outputs = await midi.connect();

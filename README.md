@@ -19,8 +19,8 @@ No `npm install` is needed. `npm test` runs the pure mapping tests with Node's b
 
 1. Host this directory over **HTTPS** (GitHub Pages, a static host, or an HTTPS tunnel). Plain `http://<lan-ip>` will not work.
 2. Open the site in **MIDIWeb Browser** (App Store `id6757226617`). Safari, Chrome on iOS and other WebKit browsers have no Web MIDI.
-3. On the FM-1 (running FM1 Open V14), open the **BLUETOOTH** page: turn Bluetooth on, enable BLE MIDI, leave the BLE role as **Peripheral**, then pair the phone from MIDIWeb's Bluetooth MIDI setup dialog.
-4. In the app, tap **Connect MIDI**, choose the FM-1 output, then **Enable Tilt**.
+3. On the FM-1 (running FM1 Open V14), open the **BLUETOOTH** page: set **K1 BLUETOOTH = ON**, **K3 BLE ROLE = DEVICE** (peripheral), and leave **K2 BT AUDIO** off. The status should show `DEVICE` and `MIDI READY` / `WAITING FOR DEVICE`.
+4. In the app, tap **Bluetooth MIDI setup** (MIDIWeb 2.0.7+ on iPhone/iPad) and connect the FM-1 in that dialog. Then tap **Connect MIDI**, choose the FM-1 output, and **Enable Tilt**. If you pair after tapping Connect MIDI, tap Connect MIDI again to refresh the output list.
 
 BLE MIDI on FM1 Open V14 accepts one connection at a time.
 
