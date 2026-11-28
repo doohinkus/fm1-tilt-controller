@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FM1 Tilt Controller</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <header>
+    <h1>FM1 Tilt Controller</h1>
+    <p class="sub">FM1 Open V14 · BLE MIDI · phone sends only</p>
+  </header>
+
+  <main>
+    <section class="card" id="connection">
+      <h2>Connection</h2>
+      <div class="row">
+        <button id="connect" type="button">Connect MIDI</button>
+        <select id="outputs" aria-label="MIDI output"><option value="">No output</option></select>
+      </div>
+      <p id="status" class="status">Not connected. Use MIDIWeb Browser on iOS; localhost/Chrome works on desktop.</p>
+      <p id="midi-support" class="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2>Track</h2>
+      <div class="row">
+        <label>Target <select id="track"></select></label>
+        <label>Octave <select id="octave">
+          <option value="-2">-2</option><option value="-1">-1</option>
+          <option value="0" selected>0</option><option value="1">+1</option><option value="2">+2</option>
+        </select></label>
+        <button id="panic" type="button">Panic</button>
+      </div>
+      <div id="keyboard" class="keyboard" aria-label="On-screen keyboard"></div>
+    </section>
+
+    <section class="card">
+      <h2>Continuous controls</h2>
+      <div id="xy" class="xy" aria-label="XY control pad">
+        <div class="xy-cross"></div>
+        <div id="xy-dot" class="xy-dot"></div>
+      </div>
+      <div class="row values">
+        <span>X → CC<span id="x-cc">10</span>: <b id="xy-x">64</b></span>
+        <span>Y → CC<span id="y-cc">11</span>: <b id="xy-y">127</b></span>
+      </div>
+      <p id="xy-hint" class="hint">Drag the pad to send CCs. Values are per selected track/channel.</p>
+    </section>
+
+    <section class="card">
+      <h2>Tilt</h2>
+      <div class="row">
+        <button id="tilt-enable" type="button">Enable Tilt</button>
+        <button id="tilt-calibrate" type="button" disabled>Calibrate</button>
+        <button id="tilt-disable" type="button" disabled>Disable</button>
+      </div>
+      <p id="tilt-state" class="status">Tilt off.</p>
+      <div class="axis-grid">
+        <fieldset>
+          <legend>X axis (left / right)</legend>
+          <label>Target <select id="x-target"></select></label>
+          <label>Neutral <input id="x-neutral" type="number" min="0" max="127" value="64"></label>
+          <label>Range ±<input id="x-range" type="number" min="5" max="90" value="45">°</label>
+          <label><input id="x-invert" type="checkbox"> Invert</label>
+        </fieldset>
+        <fieldset>
+          <legend>Y axis (fore / aft)</legend>
+          <label>Target <select id="y-target"></select></label>
+          <label>Neutral <input id="y-neutral" type="number" min="0" max="127" value="127"></label>
+          <label>Range ±<input id="y-range" type="number" min="5" max="90" value="45">°</label>
+          <label><input id="y-invert" type="checkbox" checked> Invert</label>
+        </fieldset>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Presets &amp; monitor</h2>
+      <div class="row">
+        <button id="preset-down" type="button">Preset −</button>
+        <span id="preset-label">PC 0</span>
+        <button id="preset-up" type="button">Preset +</button>
+      </div>
+      <p class="hint">Outgoing CC rate: <b id="cc-rate">0 CC/s</b> over the last second.</p>
+      <ol id="monitor" class="monitor" aria-live="polite"></ol>
+    </section>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
