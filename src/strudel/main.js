@@ -3,12 +3,25 @@ import { MidiOutput } from '../midi.js';
 import { TiltSource } from '../tilt.js';
 import { init, loadSamples, midiStatus, play, setOutput, stop } from './engine.js';
 import { PRESETS, codeFromInput } from './presets.js';
+import {
+  encodePresetFile,
+  isUserPreset,
+  makeUserPreset,
+  readSavedPresets,
+  writeSavedPresets,
+} from './user-presets.js';
 import '../fm1/samples-core.js';
 import { connectLibrary, readBank, packBank, writeBank, downloadBank, soundUrls } from '../fm1/bank.js';
 import { encode, decodeWav } from '../fm1/encode.js';
 
 const $ = (id) => document.getElementById(id);
-const presets = [...PRESETS];
+let savedPresets = [];
+try {
+  savedPresets = readSavedPresets(window.localStorage);
+} catch (err) {
+  console.warn('Could not load saved Strudel presets:', err);
+}
+const presets = [...PRESETS, ...savedPresets];
 const midi = new MidiOutput();
 const tilt = new TiltSource();
 let index = 0;
@@ -94,6 +107,17 @@ function applyOutput() {
   setOutput({ port: midi.output?.name || '', channel: Number($('strudel-channel').value) || 1 });
 }
 
+function persistPresets() {
+  try {
+    writeSavedPresets(window.localStorage, presets.filter(isUserPreset));
+    $('strudel-editor-state').textContent = 'Saved in this browser.';
+    return true;
+  } catch (err) {
+    setError(`Could not save presets: ${err.message}`);
+    return false;
+  }
+}
+
 function renderPresets() {
   const box = $('strudel-presets');
   box.replaceChildren();
@@ -101,10 +125,21 @@ function renderPresets() {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = preset.label;
-    if (i === index) button.className = 'active';
+    button.className = [i === index ? 'active' : '', isUserPreset(preset) ? 'user' : '']
+      .filter(Boolean).join(' ');
+    button.title = isUserPreset(preset) ? 'Your saved preset' : 'Built-in preset';
     button.addEventListener('click', () => switchTo(i));
     box.append(button);
   });
+}
+
+function showPreset(preset) {
+  $('strudel-code').value = preset.code;
+  $('strudel-preset-name').value = isUserPreset(preset)
+    ? preset.label
+    : `${preset.label} (copy)`;
+  $('strudel-delete').disabled = !isUserPreset(preset);
+  renderPresets();
 }
 
 async function switchTo(next) {
@@ -117,6 +152,7 @@ async function switchTo(next) {
     playT0 = performance.now();
     logMonitor(`PLAY ${preset.label}`);
     setError('');
+    showPreset(preset);
     if (preset.requiresSamples) {
       $('strudel-samples-state').textContent = `Loading ${preset.requiresSamples}…`;
       await loadSamples(preset.requiresSamples);
@@ -126,8 +162,6 @@ async function switchTo(next) {
     logMonitor('evaluated');
     $('strudel-midi-state').textContent = `Web MIDI: ${midiStatus()}`;
     $('strudel-current').textContent = `Playing: ${preset.label}`;
-    $('strudel-code').textContent = preset.code;
-    renderPresets();
   } catch (err) {
     setError(err.message);
   } finally {
@@ -213,8 +247,83 @@ $('strudel-next').addEventListener('click', () => switchTo(index + 1));
 $('strudel-import').addEventListener('click', () => {
   try {
     const code = codeFromInput($('strudel-share').value);
-    presets.push({ id: `import-${presets.length}`, label: `Imported ${presets.length - PRESETS.length + 1}`, code });
+    const count = presets.filter(isUserPreset).length + 1;
+    presets.push(makeUserPreset(`Imported ${count}`, code));
+    persistPresets();
     switchTo(presets.length - 1);
+  } catch (err) {
+    setError(err.message);
+  }
+});
+
+$('strudel-apply').addEventListener('click', async () => {
+  const code = $('strudel-code').value;
+  if (!code.trim()) {
+    setError('There is no code to apply.');
+    return;
+  }
+  setError('');
+  try {
+    await play(code);
+    $('strudel-editor-state').textContent = 'Applied. Save preset to keep it.';
+  } catch (err) {
+    setError(err.message);
+  }
+});
+
+$('strudel-save').addEventListener('click', () => {
+  try {
+    const code = $('strudel-code').value.trim();
+    const label = $('strudel-preset-name').value.trim();
+    const current = presets[index];
+    if (isUserPreset(current)) {
+      current.code = code;
+      if (label) current.label = label;
+    } else {
+      presets.push(makeUserPreset(label || `${current.label} (copy)`, code));
+      index = presets.length - 1;
+    }
+    showPreset(presets[index]);
+    persistPresets();
+    $('strudel-editor-state').textContent = `Saved "${presets[index].label}".`;
+  } catch (err) {
+    setError(err.message);
+  }
+});
+
+$('strudel-delete').addEventListener('click', () => {
+  const current = presets[index];
+  if (!isUserPreset(current)) return;
+  presets.splice(index, 1);
+  persistPresets();
+  index = Math.max(0, Math.min(index, presets.length - 1));
+  if (presets.length) {
+    showPreset(presets[index]);
+    $('strudel-current').textContent = `Loaded: ${presets[index].label}`;
+  } else {
+    $('strudel-code').value = '';
+    $('strudel-preset-name').value = '';
+    $('strudel-delete').disabled = true;
+    $('strudel-current').textContent = 'No pattern loaded.';
+    renderPresets();
+  }
+  $('strudel-editor-state').textContent = 'Preset deleted.';
+});
+
+$('strudel-download').addEventListener('click', () => {
+  try {
+    const blob = new Blob([encodePresetFile(presets.filter(isUserPreset))], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'fm1-strudel-presets.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    $('strudel-editor-state').textContent = 'Downloaded preset backup.';
   } catch (err) {
     setError(err.message);
   }
@@ -366,7 +475,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') cleanup();
 });
 
-renderPresets();
+showPreset(presets[index]);
 renderOutputs();
 bankReady();
 init({

@@ -1,5 +1,5 @@
-// Pattern presets are plain Strudel code, written on strudel.cc and pasted here.
-// No phone-side editing in M0; the import box accepts a long share URL or raw code.
+// Built-in pattern presets. These stay read-only; edits become separate user
+// presets stored by src/strudel/user-presets.js.
 
 export const PRESETS = [
   {

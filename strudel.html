@@ -39,15 +39,26 @@
         <button id="strudel-next" type="button">Next →</button>
       </div>
       <p id="strudel-current" class="status">No pattern loaded.</p>
-      <details>
-        <summary>Current code</summary>
-        <pre id="strudel-code"></pre>
+      <details open>
+        <summary>Edit code</summary>
+        <textarea id="strudel-code" rows="8" spellcheck="false" placeholder="Strudel code"></textarea>
+        <div class="row">
+          <input id="strudel-preset-name" type="text" placeholder="Preset name">
+          <button id="strudel-save" type="button">Save preset</button>
+        </div>
+        <div class="row">
+          <button id="strudel-apply" type="button">Apply</button>
+          <button id="strudel-delete" type="button">Delete preset</button>
+          <button id="strudel-download" type="button">Download JSON</button>
+        </div>
+        <p id="strudel-editor-state" class="status"></p>
       </details>
       <p id="strudel-error" class="error" aria-live="polite"></p>
     </section>
 
     <section class="card">
       <h2>Import a pattern</h2>
+      <p class="hint">Imported patterns are saved as your own presets; built-in presets stay untouched.</p>
       <textarea id="strudel-share" rows="3" placeholder="Paste Strudel code or a long strudel.cc URL"></textarea>
       <button id="strudel-import" type="button">Load as preset</button>
     </section>

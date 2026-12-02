@@ -26,6 +26,8 @@ textarea { width: 100%; resize: vertical; }
 .error { font-size: .85rem; color: #ff9b9b; margin: 8px 0 0; min-height: 1em; }
 .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .presets button.active { background: #2f6f4f; border-color: #4fae7a; }
+.presets button.user { border-style: dashed; }
+#strudel-code { font: .78rem/1.45 ui-monospace, Menlo, monospace; min-height: 8em; }
 pre {
   background: #0d0e11; border: 1px solid #2c3038; border-radius: 8px;
   padding: 10px; overflow-x: auto; font-size: .78rem; white-space: pre-wrap;

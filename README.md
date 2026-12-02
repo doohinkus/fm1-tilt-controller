@@ -35,6 +35,9 @@ Use **MIDIWeb Browser** on iPhone/iPad and Chrome on Android.
    live-code swap the Strudel REPL's *update* button performs: the scheduler keeps running across the change.
 4. **Import a pattern** accepts raw Strudel code or the *long* URL from strudel.cc's address bar. Short `#hash`
    share links are database-backed and cannot be decoded locally.
+5. **Edit code** in the Pattern card and tap **Apply** to hear it without saving. **Save preset** stores your
+   own copy (built-in presets stay read-only); saved presets appear as dashed buttons, survive reloads via
+   `localStorage`, and can be backed up with **Download JSON** (`fm1-strudel-presets.json`).
 
 `src/strudel/engine.js` builds the REPL from the individual `@strudel/core`, `@strudel/webaudio`,
 `@strudel/transpiler`, `@strudel/mini` and `@strudel/midi` packages. `@strudel/web` is deliberately **not**
