@@ -15,6 +15,12 @@ python3 -m http.server 8000
 
 The direct controller needs no install. `npm test` runs the pure mapping tests with Node's built-in test runner.
 
+## Live site
+
+Both pages are published over HTTPS at <https://doohinkus.github.io/fm1-tilt-controller/> — the direct
+controller at the root and Strudel mode at `/strudel.html`. Every push to `main` runs the tests and
+`npm run build` via `.github/workflows/deploy-pages.yml`, then publishes `dist/` to GitHub Pages.
+
 ## Strudel mode — M0 spike
 
 `strudel.html` is a separate, additive page where Strudel is the pattern engine and the phone only supplies
