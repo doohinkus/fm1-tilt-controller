@@ -1,6 +1,8 @@
 // Strudel engine for the FM-1. Built from the individual @strudel packages so
 // core, webaudio and midi all share ONE module instance (and one clock bridge).
 // @strudel/web inlines its own core, which makes .midi() schedule in the past.
+// Keep this first: it must wrap AudioContext before Strudel's MIDI helper creates one.
+import { trackedAudioContexts } from './audio-context-shim.js';
 import { evalScope, Pattern, setTime } from '@strudel/core';
 import {
   webaudioRepl, initAudioOnFirstClick, registerSynthSounds, getAudioContext, samples,
@@ -36,6 +38,7 @@ function wrapMidi() {
         leadMs: ctx ? Math.round((targetTime - ctx.currentTime) * 1000) : null,
         ctxState: ctx?.state || 'none',
         webmidi: strudelMidi.WebMidi.enabled,
+        contexts: trackedAudioContexts().map((c) => c.state).join(',') || 'none',
       });
     }, false); // don't change the dominant-trigger flag @strudel/midi set
   };
@@ -85,17 +88,28 @@ export function init({ port, channel, onEvalError, onState, onDiagnostic: diagno
 export async function resumeAudio() {
   const ctx = getAudioContext();
   if (ctx && ctx.state !== 'running') await ctx.resume();
+  // Strudel's MIDI helper has its own AudioContext; resume that one too.
+  await Promise.all(trackedAudioContexts()
+    .filter((other) => other !== ctx && other.state !== 'running')
+    .map((other) => other.resume().catch(() => {})));
   return ctx?.state;
 }
 
 export async function play(code) {
   if (!initPromise) throw new Error('Strudel was not initialized.');
   await initPromise;
+  onDiagnostic({ phase: 'play' });
+  // @strudel/midi enables WebMidi lazily and drops events while enabling.
+  // Start it before the awaits so the request stays inside the click gesture.
+  const midiReady = strudelMidi.enableWebMidi();
+  const midiStart = performance.now();
   await resumeAudio();
-  // @strudel/midi enables WebMidi lazily on the first .midi() call and drops
-  // events while it is still enabling. Do it here, before the scheduler runs,
-  // so the first pattern events are not lost to permission/BLE setup.
-  await strudelMidi.enableWebMidi();
+  onDiagnostic({ phase: 'audio-ready' });
+  await midiReady;
+  onDiagnostic({
+    phase: 'midi-ready',
+    waitMs: midiReady ? Math.round(performance.now() - midiStart) : 0,
+  });
   firstEventLogged = false;
   return player.evaluate(code, true);
 }

@@ -44,7 +44,7 @@ function logMonitor(text) {
   const elapsed = playT0 === null ? '' : `+${Math.round(performance.now() - playT0)}ms `;
   item.textContent = elapsed + text;
   list.prepend(item);
-  while (list.children.length > 200) list.lastElementChild.remove();
+  while (list.children.length > 1000) list.lastElementChild.remove();
 }
 
 function logBytes(data) {
@@ -123,6 +123,7 @@ async function switchTo(next) {
       $('strudel-samples-state').textContent = `Loaded ${preset.requiresSamples}`;
     }
     await play(preset.code);
+    logMonitor('evaluated');
     $('strudel-midi-state').textContent = `Web MIDI: ${midiStatus()}`;
     $('strudel-current').textContent = `Playing: ${preset.label}`;
     $('strudel-code').textContent = preset.code;
@@ -185,6 +186,26 @@ $('strudel-play').addEventListener('click', () => switchTo(index));
 $('strudel-stop').addEventListener('click', () => {
   stop();
   $('strudel-current').textContent = 'Stopped.';
+});
+$('strudel-copy-monitor').addEventListener('click', async () => {
+  const text = Array.from($('strudel-monitor').children)
+    .reverse()
+    .map((item) => item.textContent)
+    .join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus('Monitor copied to clipboard.');
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    area.remove();
+    setStatus(copied ? 'Monitor copied to clipboard.' : 'Copy failed; select the monitor text manually.');
+  }
 });
 $('strudel-prev').addEventListener('click', () => switchTo(index - 1));
 $('strudel-next').addEventListener('click', () => switchTo(index + 1));
@@ -352,7 +373,7 @@ init({
   port: midi.output?.name || '',
   channel: Number($('strudel-channel').value) || 1,
   onEvalError: (err) => setError(`Pattern error: ${err.message}`),
-  onDiagnostic: (info) => logMonitor(
-    `diag lead=${info.leadMs}ms ctx=${info.ctxState} midi=${info.webmidi}`,
-  ),
+  onDiagnostic: (info) => logMonitor(info.phase
+    ? `diag ${info.phase}${info.waitMs != null ? ` wait=${info.waitMs}ms` : ''}`
+    : `diag lead=${info.leadMs}ms ctx=${info.ctxState} midi=${info.webmidi} contexts=${info.contexts}`),
 }).catch((err) => setError(`Strudel failed to load: ${err.message}`));

@@ -35,6 +35,9 @@ summary { cursor: pointer; color: #9aa3b2; font-size: .85rem; }
   list-style: none; margin: 8px 0 0; padding: 6px 8px;
   font: .78rem/1.4 ui-monospace, monospace; color: #b9c2d0;
   background: #0d0e11; border: 1px solid #2c3038; border-radius: 8px;
-  max-height: 220px; overflow: auto; user-select: text;
+  max-height: 340px; overflow: auto; scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  user-select: text; -webkit-user-select: text;
+  white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .monitor li { padding: 2px 0; }
