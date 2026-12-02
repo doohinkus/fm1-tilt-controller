@@ -57,7 +57,7 @@ test('missing Web MIDI is reported clearly', async (t) => {
   await assert.rejects(() => midi.connect(), /Web MIDI is not available/);
 });
 
-test('notes encode 1-based channels, including track 8 channel 10', async (t) => {
+test('notes encode 1-based channels, including the drum channel 10', async (t) => {
   const { midi, sent } = await connectedMidi(t);
   midi.noteOn(1, 60);
   midi.noteOff(1, 60);

@@ -1,8 +1,8 @@
-# FM1 Tilt Controller
+# FM1 GRAIN Tilt Controller
 
-A zero-dependency web app that turns an iPhone/iPad into a MIDI-only control surface for an M-VAVE FM-1 running **FM1 Open V14**. The FM-1 is the only sound source; the phone sends notes and CCs over BLE MIDI, and device tilt can drive effects parameters.
+A zero-dependency web app that turns a phone into a MIDI control surface for an M-VAVE FM-1 running **SLOOP 2.6 / Felucca** (`FELUCCA 2.6 BETA`, identity `FM-1_926`). It drives the **GRAIN** engine through MIDI LEARN and maps device tilt onto gestures, macros and A/B scenes so sound changes are dramatic rather than subtle. The FM-1 is the only sound source; the phone sends notes, CCs and pitch bend only.
 
-See [PLAN.md](./PLAN.md) for the full implementation plan.
+See [PLAN.md](./PLAN.md) for the implementation plan and constraints.
 
 ## Run locally
 
@@ -13,28 +13,152 @@ python3 -m http.server 8000
 # open http://localhost:8000/
 ```
 
-No `npm install` is needed. `npm test` runs the pure mapping tests with Node's built-in test runner.
+The direct controller needs no install. `npm test` runs the pure mapping tests with Node's built-in test runner.
 
-## Run on iPhone / iPad
+## Strudel mode — M0 spike
 
-1. Host this directory over **HTTPS** (GitHub Pages, a static host, or an HTTPS tunnel). Plain `http://<lan-ip>` will not work.
-2. Open the site in **MIDIWeb Browser** (App Store `id6757226617`). Safari, Chrome on iOS and other WebKit browsers have no Web MIDI.
-3. On the FM-1 (running FM1 Open V14), open the **BLUETOOTH** page: set **K1 BLUETOOTH = ON**, **K3 BLE ROLE = DEVICE** (peripheral), and leave **K2 BT AUDIO** off. The status should show `DEVICE` and `MIDI READY` / `WAITING FOR DEVICE`.
-4. In the app, tap **Bluetooth MIDI setup** (MIDIWeb 2.0.7+ on iPhone/iPad) and connect the FM-1 in that dialog. Then tap **Connect MIDI**, choose the FM-1 output, and **Enable Tilt**. If you pair after tapping Connect MIDI, tap Connect MIDI again to refresh the output list.
+`strudel.html` is a separate, additive page where Strudel is the pattern engine and the phone only supplies
+connection + gestures. It is not yet the main app; the direct controller above is untouched.
 
-BLE MIDI on FM1 Open V14 accepts one connection at a time.
+```sh
+npm install
+npm run dev:strudel
+# open http://localhost:5173/strudel.html
+```
 
-## Firmware note
+On a phone, serve it over HTTPS (or tunnel localhost) — Web MIDI and motion sensors need a secure context.
+Use **MIDIWeb Browser** on iPhone/iPad and Chrome on Android.
 
-`m-vave/fm1_open` is FM1 Open V14, M-VAVE's official open-source firmware — not the factory V15/V16 image. Back up projects and samples before installing it over another firmware; installing overwrites user data.
+1. **Connect MIDI** — this requests Web MIDI inside a tap, so Strudel's later `enable()` is already allowed.
+2. Pick the FM-1 output (`FM1 Community_BLE Bluetooth` for BLE, or `Felucca` for USB) and the channel used by presets that omit `.midichan()`, then **Play**. The app prefers the BLE port automatically when both are listed.
+3. Preset buttons, Prev/Next and **Enable Tilt** all call Strudel's `evaluate(code, true)`, which is the same
+   live-code swap the Strudel REPL's *update* button performs: the scheduler keeps running across the change.
+4. **Import a pattern** accepts raw Strudel code or the *long* URL from strudel.cc's address bar. Short `#hash`
+   share links are database-backed and cannot be decoded locally.
+
+`src/strudel/engine.js` builds the REPL from the individual `@strudel/core`, `@strudel/webaudio`,
+`@strudel/transpiler`, `@strudel/mini` and `@strudel/midi` packages. `@strudel/web` is deliberately **not**
+used: it inlines its own copy of core, which gives MIDI a different clock and schedules notes in the past.
+`engine.js` wraps `Pattern.prototype.midi` so bare `.midi()` in imported code reaches the selected output.
+
+Build both pages with `npm run build` (output in `dist/`). Note: bundling Strudel means this project is
+licensed AGPL-3.0 when distributed.
+
+### Samples and wav files
+
+`src/strudel/engine.js` registers `samples()` from `@strudel/webaudio`. The **Samples** card accepts any spec
+Strudel supports:
+
+- `github:user/repo` — loads that repo's `strudel.json` (e.g. `github:tidalcycles/Dirt-Samples`).
+- a direct `https://.../strudel.json` URL, whose `_base` points at the wav files.
+- an explicit map in preset code, e.g. `samples({ casio: 'casio/high.wav' }, 'github:tidalcycles/Dirt-Samples')`.
+- `shabda:...` for hosted libraries.
+
+Sample files are fetched lazily on first play and need CORS permission (GitHub raw and most CDNs allow it).
+The **Pattern effects · casio + jazz** preset loads Dirt-Samples automatically and plays on the phone's own
+audio output; use it alongside or instead of a `.midi()` preset depending on whether you want FM-1 sound.
+
+### Loading samples onto the FM-1 over BLE
+
+The **Load sounds to FM-1 (BLE)** card writes directly into the FM-1 community firmware's 8-slot sampler
+bank over the BLE Web MIDI port (SysEx works there — verified end to end on the device, 30 Nov 2026).
+
+1. Connect MIDI with SysEx while MidiWrench is connected to FM-1 BLE.
+2. **Read FM-1 sample bank**, then **Back up .fm1s** immediately. A write replaces all 8 slots. The
+   **Encode into slot** button stays disabled until a bank has been read in this page session — a reload
+   resets that state, so read again.
+3. Paste a `strudel.json` URL and a sound name (e.g. `casio`), press **Find WAVs**, pick a file — or paste a raw
+   WAV URL — set slot, name and trim range, then **Encode into slot**. Nothing is written yet. On iOS,
+   **Find WAVs** can report `Lookup failed: The string did not match the expected pattern.` if the map URL
+   is malformed (missing `https://`, stray quotes/backticks, whitespace); paste the raw WAV URL instead.
+4. **Write to FM-1** sends the full bank and reads it back before reporting success. Keep both devices powered
+   and MidiWrench connected throughout. You can stage several slots with repeated encodes and write once.
+
+One slot holds one sample. To hear a written sample, set a track on the FM-1 to **SAMPLER** (track 8 listens
+on **channel 10** by default) and send that slot's pad note. The community-firmware pad map is:
+
+| Slot | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Note (ch 10) | 36 | 38 | 37 | 41 | 47 | 48 | 42 | 46 |
+
+Aliases: slot 1 also responds to 35, slot 4 to 43, slot 5 to 45. The map is published for FM1 Open V14+;
+if a note doesn't fire on your firmware, check the version in the workbench or sweep notes. The channels can
+be changed on **SEQ 8/8 → TRACK ROLE**. From our app, trigger a pad with the **Import a pattern** box, e.g.:
+
+```
+setcps(1)
+$: note("36 36 36 36").midichan(10).midi()
+```
+
+The SDK pieces (`public/fm1/WebUpdate.js`, `public/fm1/simulator.js`, `src/fm1/samples-core.js`, `src/fm1/encode.js`)
+come from M-VAVE's `fm1_open` V13 workbench: APP code is GPLv3 with the SDK linking exception. Notices are
+retained; combined with Strudel the app must be AGPL-3.0 when distributed.
+
+### M0 verification status
+
+- **Real device, real browser:** in Chrome on the Mac with an FM-1 (`FM-1_926`, port `Felucca`) attached, the
+  first preset — the exact strudel.cc workshop line `note("48 52 55 59").midi()` — sounds. Pattern swaps,
+  the ch10 preset and the CC sweep also run there.
+- Headless Chromium with a stubbed Web MIDI output verifies the bytes: `90 3c 72` (note-on),
+  `80 3c 40` (note-off), `99 26 ...` on ch10 and `b0 4a ...` for CC74. Live `evaluate()` swaps presets while
+  the scheduler keeps running.
+- `@strudel/midi` normally sends `fa` (MIDI Start) on the first event of a `.midi()` pattern, which makes the
+  FM-1 start its saved pattern. `src/strudel/midi-start-filter.js` drops only that message; notes, CCs and the
+  device's own PLAY button are unaffected.
+- The MIDI monitor prefixes lines with `+Nms` from the last Play press and logs one
+  `diag lead=…ms ctx=… midi=…` line per evaluation, for diagnosing start-up lag.
+- Signal-driven CCs need `.segment(n)`; a bare continuous `sine` has no onsets and emits nothing.
+- **Playwright's browser cannot drive FM-1 audio/MIDI reliably** — it enumerates the port and shows outgoing
+  bytes, but neither this page nor strudel.cc produces sound there. Always check device sound in a real browser.
+- `Test note`, `Test all channels` and the MIDI monitor are diagnostics for isolating transport problems.
+- **iPhone/MIDIWeb Browser verified by the user:** BLE notes play on the FM-1 through MidiWrench, and the
+  official workbench can read the device sample bank over the BLE port — so SysEx-over-BLE works.
+- The SEA5 encoder, WAV lookup from `strudel.json`, PCM conversion and bank pack/read round-trip are verified
+  in Chromium. **On-device write verified by the user (30 Nov):** our BLE card wrote a full bank, the SDK
+  read-back matched, and `casio` played on the FM-1 with SAMPLER selected. Only the one encoded slot sounds;
+  encode each additional WAV into its own slot to fill more pads.
+
+## Connect
+
+- **Desktop:** Chrome/Edge over USB MIDI, on `localhost` or HTTPS.
+- **iPhone/iPad:** open in **MIDIWeb Browser** (App Store `id6757226617`) over HTTPS. Two routes work:
+  - **BLE (preferred):** flash the FM1 community firmware with BLE enabled, run **MidiWrench**, connect it to the FM-1 BLE, then keep MidiWrench connected. MIDIWeb Browser then lists **`FM1 Community_BLE Bluetooth`** as a Web MIDI output. Verified by the user: notes send from the phone.
+  - **USB (fallback):** USB-C cable/adapter, port **`Felucca`** on SLOOP 2.6 / Felucca firmware.
+
+Both routes are plain Web MIDI outputs, so no custom Web Bluetooth code is needed. MidiWrench must stay connected for the BLE route.
+
+## FM-1 setup
+
+1. SLOOP 2.6 is already installed. If you switch firmware, back up first — firmwares keep their work in the same flash in different formats.
+2. Select a synth track: **ALGORITHM** → track 1 (blue).
+3. Pick the GRAIN engine. Note that tapping **SAVE** on TRACKS opens the SONG screen (KNOB 1 = song step, KNOB 2 = section A–D); from there press **HOME**, tap a page button such as **EDIT**, then tap **SAVE** to reach the SAVE pages. Turn **SELECT** until the title reads **PRESETS**; **KNOB 2** cycles engines — stop at **GRAIN**, and **KNOB 1** picks a sound. GRAIN factory sounds include `LOFI CLOUD`, `VIBE HAZE`, `STR CLOUD`, `SHIMMER`, `DRONE`, `PNO FREEZE`, `HORN CLOUD` and `FLUTE DUST`.
+4. **Confirm with EDIT:** tap EDIT once — **GRAN** (`SRC`, `POS`, `SIZE`, `DENS` on KNOB 1–4); tap EDIT again — **SPRY** (`PTCH`, `SPRD`, `RAND`, `TONE`).
+5. Map the eight knobs to CCs on the FM-1:
+   - hold **GLO + F#3** until the screen says `LEARN: TURN A KNOB`;
+   - turn a GRAIN knob (GRAN or SPRY page);
+   - tap **Send CC** next to the matching parameter here (defaults: SRC 20, POS 21, SIZE 22, DENS 23, PTCH 24, SPRD 25, RAND 26, TONE 27);
+   - repeat for the other knobs, then **GLO + F#3** again to finish.
+   
+   Learned CCs work on any MIDI channel, survive power-off and projects, and are limited to 16. CCs 0, 1, 6, 11, 32, 38, 64, 96–101 and 120–127 cannot be learned. Home → System → MIDI Learn Clear forgets them all.
+6. `GLO > MIDI 2 > BEND` sets the pitch-bend range (1–12 semitones, default 2).
+
+Track channels default to 1, 2, 3 for the synth tracks and 10 for the drum track.
 
 ## Controls
 
-- **Track** selects the FM-1 input channel: tracks 1–7 use MIDI channels 1–7, track 8 uses channel 10 (the drum/sampler track). Change per-track input channels on the FM-1 at SEQ 8/8 if needed.
-- **Keyboard** sends note on/off on the selected channel; octave shifts in 12-semitone steps. Each held note keeps its original channel, so changing track mid-note cannot strand it.
-- **XY pad** sends CC10 (X) and CC11 (Y) by default; both targets are configurable. It is locked while tilt is running so the two sources do not fight over the same CCs.
-- **Tilt** uses `deviceorientation` with a calibrated baseline. X = `gamma`, Y = `beta`, with dead zone, smoothing and throttling. The touch pad becomes available again when tilt is disabled or permission is denied.
-- **Panic** sends all-notes-off, all-sound-off and reset controllers on the selected channel.
-- **Cleanup** on page hide, tab hide, or BLE disconnect releases held notes and resets CCs; the monitor shows the outgoing CC rate over the last second.
+- **Track** selects the FM-1 input channel; the keyboard sends note on/off on that channel with octave shifts. Each held note keeps its original channel.
+- **XY pad** sends the selected X/Y gestures (single CCs or multi-CC macros); it is locked while tilt runs.
+- **Tilt** uses `deviceorientation` with a calibrated baseline, dead zone, smoothing and a selectable range/curve per axis (exponential, log or S-curve make small moves cover the full 0–127 range).
+- **Grain engine** card holds the learned CC numbers and a **Send CC** button per parameter for the LEARN procedure.
+- **Scenes A/B** send contrasting grain states instantly. A tilt threshold crossing or a shake can flip the active scene automatically.
+- **Pitch bend** is available as an axis gesture; the app sends 8192 (centre) on disable.
+- **Panic** sends all-notes-off, all-sound-off and reset controllers. Cleanup on page/tab hide or disconnect releases held notes and returns tilt-driven CCs to neutral.
 
-Useful V14 CCs: 7 volume (saved with project), 10 pan (not saved), 11 expression (not saved), 91 reverb send (saved), 1 vibrato / LFO depth / 303 env mod, 71 303 resonance, 74 cutoff/brightness/noise, 75 decay, 72 release. CC1 on the 303 engine edits and saves the patch, so prefer CC10/CC11 for continuous gestures.
+Useful SLOOP CCs: 5 glide, 7 level, 10 pan, 71 resonance, 72/73/75 release/attack/decay, 74 filter (64 = off), 91/93/94 reverb/chorus/delay sends, 64 sustain, pitch bend.
+
+## Verification status
+
+- `npm test`: 26/26 passing; headless-browser smoke check emitted the expected CC bytes.
+- Device identity read over USB: `FELUCCA 2.6 BETA`, engine list includes **GRAIN**.
+- Still outstanding: on-device MIDI LEARN of the eight knobs, tilt/scene/bend behaviour on real hardware.
+- BLE is verified with the community firmware + MidiWrench bridge and needs no code changes beyond port selection.

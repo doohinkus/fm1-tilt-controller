@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FM1 Strudel Controller · M0</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/strudel/styles.css">
+</head>
+<body>
+  <header>
+    <h1>FM1 Strudel Controller</h1>
+    <p class="sub">M0 spike · Strudel patterns over USB MIDI · gyro switches patterns</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Connection</h2>
+      <div class="row">
+        <button id="strudel-connect" type="button">Connect MIDI</button>
+        <select id="strudel-outputs" aria-label="MIDI output"><option value="">No output</option></select>
+        <label>Ch <input id="strudel-channel" type="number" min="1" max="16" value="1"></label>
+        <button id="strudel-test-note" type="button" disabled>Test note</button>
+        <button id="strudel-test-all" type="button" disabled>Test all channels</button>
+      </div>
+      <p class="hint">Test all channels sounds a short note on ch 1–16 in turn — listen for which one the FM-1 answers.</p>
+      <p id="strudel-status" class="status" aria-live="polite">Not connected.</p>
+      <p id="strudel-midi-state" class="hint">Web MIDI: unknown</p>
+      <p class="hint">On iPhone use MIDIWeb Browser over HTTPS. For BLE: run MidiWrench and connect it to the FM-1 BLE first — the port <b>FM1 Community_BLE Bluetooth</b> then appears here as a Web MIDI output. USB <b>Felucca</b> also works.</p>
+    </section>
+
+    <section class="card">
+      <h2>Pattern</h2>
+      <div id="strudel-presets" class="presets"></div>
+      <div class="row">
+        <button id="strudel-prev" type="button">← Prev</button>
+        <button id="strudel-play" type="button">Play</button>
+        <button id="strudel-stop" type="button">Stop</button>
+        <button id="strudel-next" type="button">Next →</button>
+      </div>
+      <p id="strudel-current" class="status">No pattern loaded.</p>
+      <details>
+        <summary>Current code</summary>
+        <pre id="strudel-code"></pre>
+      </details>
+      <p id="strudel-error" class="error" aria-live="polite"></p>
+    </section>
+
+    <section class="card">
+      <h2>Import a pattern</h2>
+      <textarea id="strudel-share" rows="3" placeholder="Paste Strudel code or a long strudel.cc URL"></textarea>
+      <button id="strudel-import" type="button">Load as preset</button>
+    </section>
+
+    <section class="card">
+      <h2>Samples (phone audio)</h2>
+      <p class="hint">Accepts <code>github:user/repo</code>, a <code>strudel.json</code> URL, or <code>shabda:...</code>. Audio files load lazily on first play. The casio + jazz preset loads Dirt-Samples automatically.</p>
+      <div class="row">
+        <input id="strudel-sample-spec" type="text" placeholder="github:tidalcycles/Dirt-Samples">
+        <button id="strudel-sample-load" type="button">Load samples</button>
+      </div>
+      <div class="row">
+        <button id="strudel-sample-dirt" type="button">Dirt-Samples</button>
+        <button id="strudel-sample-vcsl" type="button">VCSL</button>
+      </div>
+      <p id="strudel-samples-state" class="status" aria-live="polite">No sample pack loaded.</p>
+    </section>
+
+    <section class="card">
+      <h2>Load sounds to FM-1 (BLE)</h2>
+      <p class="hint">Reads and writes the 8-slot sampler bank over the BLE Web MIDI port. A write replaces all 8 slots — <b>back up first</b>. MidiWrench must stay connected.</p>
+      <div class="row">
+        <button id="fm1-read-bank" type="button" disabled>Read FM-1 sample bank</button>
+        <button id="fm1-backup" type="button" disabled>Back up .fm1s</button>
+        <button id="fm1-write-bank" type="button" disabled>Write to FM-1</button>
+      </div>
+      <progress id="fm1-progress" value="0" max="100" style="width:100%"></progress>
+      <p id="fm1-bank-status" class="status" aria-live="polite">Connect MIDI with SysEx to begin.</p>
+      <div class="row">
+        <input id="fm1-map-url" type="text" placeholder="https://raw.githubusercontent.com/.../strudel.json">
+        <input id="fm1-sound-name" type="text" placeholder="casio" style="max-width:8em">
+        <button id="fm1-find-wav" type="button">Find WAVs</button>
+      </div>
+      <div class="row">
+        <select id="fm1-wav-url" aria-label="WAV from sample map"><option value="">No WAV found</option></select>
+      </div>
+      <div class="row">
+        <input id="fm1-wav-raw" type="text" placeholder="…or paste a raw WAV URL">
+      </div>
+      <div class="row">
+        <label>Slot <select id="fm1-slot"></select></label>
+        <label>Name <input id="fm1-sample-name" type="text" maxlength="15"></label>
+        <label>Start <input id="fm1-start" type="number" min="0" step="0.01" value="0"></label>
+        <label>End <input id="fm1-end" type="number" min="0" step="0.01" value="0"></label>
+      </div>
+      <button id="fm1-load-slot" type="button" disabled>Encode into slot (not written yet)</button>
+      <p id="fm1-slots" class="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2>Gyro → func change</h2>
+      <div class="row">
+        <button id="strudel-tilt-enable" type="button">Enable Tilt</button>
+        <button id="strudel-tilt-calibrate" type="button" disabled>Calibrate</button>
+        <button id="strudel-tilt-disable" type="button" disabled>Disable</button>
+      </div>
+      <div class="row">
+        <label>Trigger on
+          <select id="strudel-trigger">
+            <option value="shake">Shake</option>
+            <option value="threshold">Tilt threshold</option>
+            <option value="both">Shake or tilt</option>
+          </select>
+        </label>
+        <label>Threshold ±<input id="strudel-threshold" type="number" min="10" max="80" value="30">°</label>
+      </div>
+      <p id="strudel-tilt-state" class="status" aria-live="polite">Tilt off.</p>
+      <p class="hint">Each trigger advances to the next preset. Shake uses devicemotion; tilt uses calibrated orientation.</p>
+    </section>
+    <section class="card">
+      <h2>MIDI monitor</h2>
+      <p class="hint">Outgoing bytes from Strudel and the Test note button.</p>
+      <ol id="strudel-monitor" class="monitor" aria-live="polite"></ol>
+    </section>
+  </main>
+
+  <script src="/fm1/WebUpdate.js"></script>
+  <script src="/fm1/simulator.js"></script>
+  <script type="module" src="./src/strudel/main.js"></script>
+</body>
+</html>

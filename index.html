@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>FM1 Tilt Controller</title>
+  <title>FM1 GRAIN Tilt Controller</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body>
   <header>
-    <h1>FM1 Tilt Controller</h1>
-    <p class="sub">FM1 Open V14 · BLE MIDI · phone sends only</p>
+    <h1>FM1 GRAIN Tilt Controller</h1>
+    <p class="sub">SLOOP 2.6 GRAIN engine · MIDI LEARN · phone sends only</p>
   </header>
 
   <main>
@@ -18,12 +18,11 @@
       <h2>Connection</h2>
       <div class="row">
         <button id="connect" type="button">Connect MIDI</button>
-        <button id="bt-setup" type="button">Bluetooth MIDI setup</button>
         <select id="outputs" aria-label="MIDI output"><option value="">No output</option></select>
       </div>
       <p id="status" class="status">Not connected. Use MIDIWeb Browser on iOS; localhost/Chrome works on desktop.</p>
       <p id="midi-support" class="hint"></p>
-      <p class="hint">On iPhone/iPad, connect the FM-1 in Bluetooth MIDI setup first. If you pair after connecting MIDI here, tap Connect MIDI again to refresh the output list.</p>
+      <p class="hint">SLOOP/Felucca firmware has no Bluetooth MIDI — use a USB-C cable/adapter. BLE support is deferred to a separate firmware project.</p>
     </section>
 
     <section class="card">
@@ -32,7 +31,8 @@
         <label>Target <select id="track"></select></label>
         <label>Octave <select id="octave">
           <option value="-2">-2</option><option value="-1">-1</option>
-          <option value="0" selected>0</option><option value="1">+1</option><option value="2">+2</option>
+          <option value="0" selected>0</option><option value="1">+1</option>
+          <option value="2">+2</option>
         </select></label>
         <button id="panic" type="button">Panic</button>
       </div>
@@ -46,10 +46,17 @@
         <div id="xy-dot" class="xy-dot"></div>
       </div>
       <div class="row values">
-        <span>X → CC<span id="x-cc">10</span>: <b id="xy-x">64</b></span>
-        <span>Y → CC<span id="y-cc">11</span>: <b id="xy-y">127</b></span>
+        <span>X: <b id="x-values">—</b></span>
+        <span>Y: <b id="y-values">—</b></span>
       </div>
-      <p id="xy-hint" class="hint">Drag the pad to send CCs. Values are per selected track/channel.</p>
+      <p id="xy-hint" class="hint">Drag the pad to send the selected gestures. Locked while tilt is running.</p>
+    </section>
+
+    <section class="card">
+      <h2>Grain engine · MIDI LEARN</h2>
+      <p class="hint">On the FM-1: hold <b>GLO + F#3</b> → turn the GRAIN knob (GRAN / SPRY pages) → tap <b>Send CC</b> here → <b>GLO + F#3</b> again to finish. Learned CCs are kept through power-off.</p>
+      <div id="grain-rows" class="grain-grid"></div>
+      <p id="grain-status" class="status"></p>
     </section>
 
     <section class="card">
@@ -63,27 +70,48 @@
       <div class="axis-grid">
         <fieldset>
           <legend>X axis (left / right)</legend>
-          <label>Target <select id="x-target"></select></label>
-          <label>Neutral <input id="x-neutral" type="number" min="0" max="127" value="64"></label>
-          <label>Range ±<input id="x-range" type="number" min="5" max="90" value="45">°</label>
+          <label><input id="x-enabled" type="checkbox" checked> Enabled</label>
+          <label>Gesture <select id="x-gesture"></select></label>
+          <label>Range ±<input id="x-range" type="number" min="5" max="90" value="15">°</label>
+          <label>Curve <select id="x-curve">
+            <option value="linear">Linear</option>
+            <option value="exp">Exponential (slow start)</option>
+            <option value="log">Log (fast start)</option>
+            <option value="smooth">S-curve</option>
+          </select></label>
           <label><input id="x-invert" type="checkbox"> Invert</label>
         </fieldset>
         <fieldset>
           <legend>Y axis (fore / aft)</legend>
-          <label>Target <select id="y-target"></select></label>
-          <label>Neutral <input id="y-neutral" type="number" min="0" max="127" value="127"></label>
-          <label>Range ±<input id="y-range" type="number" min="5" max="90" value="45">°</label>
-          <label><input id="y-invert" type="checkbox" checked> Invert</label>
+          <label><input id="y-enabled" type="checkbox" checked> Enabled</label>
+          <label>Gesture <select id="y-gesture"></select></label>
+          <label>Range ±<input id="y-range" type="number" min="5" max="90" value="15">°</label>
+          <label>Curve <select id="y-curve">
+            <option value="linear">Linear</option>
+            <option value="exp">Exponential (slow start)</option>
+            <option value="log">Log (fast start)</option>
+            <option value="smooth">S-curve</option>
+          </select></label>
+          <label><input id="y-invert" type="checkbox"> Invert</label>
         </fieldset>
       </div>
     </section>
 
     <section class="card">
-      <h2>Presets &amp; monitor</h2>
+      <h2>Scenes &amp; gestures</h2>
       <div class="row">
-        <button id="preset-down" type="button">Preset −</button>
-        <span id="preset-label">PC 0</span>
-        <button id="preset-up" type="button">Preset +</button>
+        <button id="scene-a" type="button">Scene A</button>
+        <button id="scene-b" type="button">Scene B</button>
+        <span id="scene-active" class="hint">Active: A</span>
+      </div>
+      <div id="scene-rows" class="grain-grid"></div>
+      <div class="row">
+        <label><input id="threshold-enabled" type="checkbox"> Tilt threshold flips scene</label>
+        <label>At ±<input id="threshold-degrees" type="number" min="10" max="80" value="30">°</label>
+      </div>
+      <div class="row">
+        <label><input id="shake-enabled" type="checkbox"> Shake flips scene</label>
+        <label>Force <input id="shake-threshold" type="number" min="0.5" max="5" step="0.1" value="1.6"></label>
       </div>
       <p class="hint">Outgoing CC rate: <b id="cc-rate">0 CC/s</b> over the last second.</p>
       <ol id="monitor" class="monitor" aria-live="polite"></ol>

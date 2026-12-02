@@ -1,22 +1,29 @@
-import { clamp7, orient, smooth, tiltToCC } from './cc-map.js';
+import { orient, smooth } from './cc-map.js';
 
 const AXIS_DEFAULTS = {
-  x: { enabled: true, invert: false, range: 45, deadZone: 3, target: 'pan', neutral: 64, unipolar: false },
-  y: { enabled: true, invert: true, range: 45, deadZone: 3, target: 'expression', neutral: 127, unipolar: false },
+  x: { enabled: true, gesture: 'pan', range: 15, curve: 'exp', invert: false, deadZone: 3 },
+  y: { enabled: true, gesture: 'texture-sweep', range: 15, curve: 'linear', invert: false, deadZone: 3 },
 };
 
 export class TiltSource {
-  constructor({ onValue = () => {}, onState = () => {} } = {}) {
+  constructor({ onValue = () => {}, onEvent = () => {}, onState = () => {} } = {}) {
     this.onValue = onValue;
+    this.onEvent = onEvent;
     this.onState = onState;
     this.enabled = false;
     this.baseline = null;
     this.last = null;
     this.smoothed = { x: 0, y: 0 };
     this.lastSentAt = 0;
+    this.lastShakeAt = -Infinity;
     this.minInterval = 40; // ~25 Hz with 15ms BLE packets
     this.axes = structuredClone(AXIS_DEFAULTS);
+    this.thresholds = { enabled: false, degrees: 30 };
+    this.shake = { enabled: false, threshold: 1.6 };
+    this.shakeAvailable = false;
+    this.outside = { x: false, y: false };
     this.handler = this.handler.bind(this);
+    this.motionHandler = this.motionHandler.bind(this);
   }
 
   static get permissionAvailable() {
@@ -28,6 +35,15 @@ export class TiltSource {
     return typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
   }
 
+  static get motionAvailable() {
+    return typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+  }
+
+  static get motionPermissionAvailable() {
+    return typeof DeviceMotionEvent !== 'undefined'
+      && typeof DeviceMotionEvent.requestPermission === 'function';
+  }
+
   async enable() {
     if (!TiltSource.eventsAvailable) throw new Error('Device orientation events are not available.');
     if (TiltSource.permissionAvailable) {
@@ -36,25 +52,43 @@ export class TiltSource {
       if (result !== 'granted') throw new Error('Motion permission was denied.');
     }
     window.addEventListener('deviceorientation', this.handler);
+
+    let motion = false;
+    if (TiltSource.motionAvailable) {
+      try {
+        motion = TiltSource.motionPermissionAvailable
+          ? (await DeviceMotionEvent.requestPermission()) === 'granted'
+          : true;
+      } catch {
+        motion = false;
+      }
+    }
+    if (motion) window.addEventListener('devicemotion', this.motionHandler);
+    this.shakeAvailable = motion;
+
     this.enabled = true;
     this.baseline = null;
-    this.onState('enabled');
+    this.outside = { x: false, y: false };
+    this.onState(motion ? 'enabled · shake available' : 'enabled · shake not available');
     return true;
   }
 
   disable() {
     if (!this.enabled) return;
     window.removeEventListener('deviceorientation', this.handler);
+    window.removeEventListener('devicemotion', this.motionHandler);
     this.enabled = false;
     this.baseline = null;
     this.last = null;
     this.smoothed = { x: 0, y: 0 };
+    this.shakeAvailable = false;
     this.onState('disabled');
   }
 
   calibrate() {
     this.baseline = this.last ? { ...this.last } : null;
     this.smoothed = { x: 0, y: 0 };
+    this.outside = { x: false, y: false };
     this.onState(this.baseline ? 'calibrated' : 'waiting for orientation data');
     return Boolean(this.baseline);
   }
@@ -62,7 +96,16 @@ export class TiltSource {
   setAxis(name, patch) {
     if (!this.axes[name]) return;
     this.axes[name] = { ...this.axes[name], ...patch };
-    this.onState('settings changed');
+  }
+
+  setThresholds(patch) {
+    this.thresholds = { ...this.thresholds, ...patch };
+    this.outside = { x: false, y: false };
+  }
+
+  setShake(patch) {
+    this.shake = { ...this.shake, ...patch };
+    this.lastShakeAt = -Infinity;
   }
 
   handler(event) {
@@ -82,19 +125,34 @@ export class TiltSource {
     if (now - this.lastSentAt < this.minInterval) return;
     this.lastSentAt = now;
 
-    const values = {};
+    this.onValue({ dx: this.smoothed.x, dy: this.smoothed.y });
+    this.checkThresholds(now);
+  }
+
+  checkThresholds(now) {
+    if (!this.thresholds.enabled) return;
+    const limit = this.thresholds.degrees;
     for (const axis of ['x', 'y']) {
-      const cfg = this.axes[axis];
-      if (!cfg.enabled) continue;
-      values[axis] = tiltToCC(this.smoothed[axis], cfg);
+      if (!this.axes[axis].enabled) continue;
+      const value = this.smoothed[axis];
+      const direction = value > limit ? 1 : value < -limit ? -1 : 0;
+      if (direction && !this.outside[axis]) {
+        this.outside[axis] = true;
+        this.onEvent({ type: 'threshold', axis, direction, at: now });
+      } else if (!direction && Math.abs(value) < limit * 0.6) {
+        this.outside[axis] = false; // hysteresis: wait until back near centre
+      }
     }
-    this.onValue({
-      dx: this.smoothed.x,
-      dy: this.smoothed.y,
-      values,
-      cc: Object.fromEntries(['x', 'y'].map((axis) => [axis, this.axes[axis].target])),
-    });
+  }
+
+  motionHandler(event) {
+    if (!this.shake.enabled || !this.shakeAvailable) return;
+    const accel = event.acceleration;
+    if (!accel || accel.x == null || accel.y == null || accel.z == null) return;
+    const magnitude = Math.hypot(accel.x || 0, accel.y || 0, accel.z || 0);
+    const now = globalThis.performance?.now?.() ?? Date.now();
+    if (magnitude < this.shake.threshold || now - this.lastShakeAt < 900) return;
+    this.lastShakeAt = now;
+    this.onEvent({ type: 'shake', magnitude, at: now });
   }
 }
-
-export const neutralFor = (axis) => clamp7(AXIS_DEFAULTS[axis].neutral);

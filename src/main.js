@@ -1,28 +1,54 @@
-import { TILT_TARGETS, TRACKS, clamp7, targetById, trackById } from './cc-map.js';
+import {
+  DEFAULT_SCENES, GESTURES, GRAIN_PARAMS, GRAIN_PARAM_BY_ID, TRACKS,
+  clamp7, gestureById, isValidLearnCC, mapGesture, trackById,
+} from './cc-map.js';
 import { MidiOutput, describeMessage } from './midi.js';
 import { TiltSource } from './tilt.js';
 
 const $ = (id) => document.getElementById(id);
-const STORAGE_KEY = 'fm1-tilt-controller/v1';
+const STORAGE_KEY = 'fm1-karma-tilt-controller/v1';
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const PAD_HINT = 'Drag the pad to send CCs. Values are per selected track/channel.';
+const PAD_HINT = 'Drag the pad to send the selected gestures. Locked while tilt is running.';
+const CURVES = new Set(['linear', 'exp', 'log', 'smooth']);
+const ccForParam = (id) => state.grainCC[id] ?? GRAIN_PARAM_BY_ID[id]?.cc ?? 0;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || min));
+const clamp01 = (value) => Math.max(0, Math.min(1, value));
 
 const defaultState = {
   track: 1,
   octave: 0,
-  preset: 0,
-  x: { target: 'pan', neutral: 64, range: 45, invert: false },
-  y: { target: 'expression', neutral: 127, range: 45, invert: true },
+  grainCC: Object.fromEntries(GRAIN_PARAMS.map((p) => [p.id, p.cc])),
+  x: { enabled: true, gesture: 'pan', range: 15, curve: 'exp', invert: false },
+  y: { enabled: true, gesture: 'texture-sweep', range: 15, curve: 'linear', invert: false },
+  scenes: structuredClone(DEFAULT_SCENES),
+  activeScene: 'A',
+  threshold: { enabled: false, degrees: 30 },
+  shake: { enabled: false, threshold: 1.6 },
 };
 
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const grainCC = { ...defaultState.grainCC, ...(saved.grainCC || {}) };
+    for (const p of GRAIN_PARAMS) {
+      if (!isValidLearnCC(grainCC[p.id])) grainCC[p.id] = p.cc;
+    }
+    const scenes = structuredClone(DEFAULT_SCENES);
+    for (const name of ['A', 'B']) {
+      for (const p of GRAIN_PARAMS) {
+        const value = saved.scenes?.[name]?.[p.id];
+        if (Number.isFinite(value)) scenes[name][p.id] = clamp7(value);
+      }
+    }
     return {
       ...defaultState,
       ...saved,
+      grainCC,
+      scenes,
       x: { ...defaultState.x, ...(saved.x || {}) },
       y: { ...defaultState.y, ...(saved.y || {}) },
+      threshold: { ...defaultState.threshold, ...(saved.threshold || {}) },
+      shake: { ...defaultState.shake, ...(saved.shake || {}) },
     };
   } catch {
     return structuredClone(defaultState);
@@ -90,40 +116,122 @@ function populateSelects() {
   trackSelect.value = String(state.track);
   $('octave').value = String(state.octave);
 
-  for (const [axis, elementId] of [['x', 'x-target'], ['y', 'y-target']]) {
-    const select = $(elementId);
-    for (const target of TILT_TARGETS) {
+  for (const axis of ['x', 'y']) {
+    const select = $(`${axis}-gesture`);
+    for (const gesture of GESTURES) {
       const option = document.createElement('option');
-      option.value = target.id;
-      option.textContent = target.label;
+      option.value = gesture.id;
+      option.textContent = gesture.label;
       select.append(option);
     }
-    select.value = state[axis].target;
+    select.value = state[axis].gesture;
   }
+  buildGrainRows();
+  buildSceneRows();
   syncAxisInputs();
+  $('scene-active').textContent = `Active: ${state.activeScene}`;
 }
 
 function syncAxisInputs() {
   for (const axis of ['x', 'y']) {
-    $(`${axis}-neutral`).value = String(state[axis].neutral);
-    $(`${axis}-range`).value = String(state[axis].range);
-    $(`${axis}-invert`).checked = Boolean(state[axis].invert);
-    const target = targetById(state[axis].target);
-    $(`${axis}-cc`).textContent = String(target.cc);
+    const cfg = state[axis];
+    $(`${axis}-enabled`).checked = Boolean(cfg.enabled);
+    $(`${axis}-range`).value = String(cfg.range);
+    $(`${axis}-curve`).value = CURVES.has(cfg.curve) ? cfg.curve : 'linear';
+    $(`${axis}-invert`).checked = Boolean(cfg.invert);
   }
+  $('threshold-enabled').checked = Boolean(state.threshold.enabled);
+  $('threshold-degrees').value = String(state.threshold.degrees);
+  $('shake-enabled').checked = Boolean(state.shake.enabled);
+  $('shake-threshold').value = String(state.shake.threshold);
 }
 
 function applyTiltConfig() {
   for (const axis of ['x', 'y']) {
-    const target = targetById(state[axis].target);
     tilt.setAxis(axis, {
-      target: target.id,
-      neutral: state[axis].neutral,
+      enabled: state[axis].enabled,
+      gesture: state[axis].gesture,
       range: state[axis].range,
+      curve: state[axis].curve,
       invert: state[axis].invert,
-      unipolar: target.unipolar,
       deadZone: 3,
     });
+  }
+  tilt.setThresholds(state.threshold);
+  tilt.setShake(state.shake);
+}
+
+function buildGrainRows() {
+  const box = $('grain-rows');
+  box.replaceChildren();
+  for (const param of GRAIN_PARAMS) {
+    const row = document.createElement('div');
+    row.className = 'grain-row';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = param.label;
+
+    const label = document.createElement('label');
+    label.textContent = 'CC';
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.max = '127';
+    input.value = String(state.grainCC[param.id]);
+    input.addEventListener('change', () => {
+      const value = Number(input.value);
+      const duplicate = Object.entries(state.grainCC)
+        .some(([id, cc]) => id !== param.id && cc === value);
+      if (!isValidLearnCC(value) || duplicate) {
+        input.value = String(state.grainCC[param.id]);
+        $('grain-status').textContent = `CC ${value} is reserved or already assigned.`;
+        return;
+      }
+      state.grainCC[param.id] = value;
+      saveState();
+      $('grain-status').textContent = `${param.label} → CC ${value}`;
+    });
+    label.append(input);
+
+    const ping = document.createElement('button');
+    ping.type = 'button';
+    ping.textContent = 'Send CC';
+    ping.addEventListener('click', () => {
+      midi.cc(channel(), state.grainCC[param.id], 64);
+      $('grain-status').textContent = `Sent CC ${state.grainCC[param.id]} = 64 for ${param.label}.`;
+    });
+
+    row.append(name, label, ping);
+    box.append(row);
+  }
+}
+
+function buildSceneRows() {
+  const box = $('scene-rows');
+  box.replaceChildren();
+  for (const name of ['A', 'B']) {
+    const column = document.createElement('div');
+    column.className = 'scene-col';
+    const title = document.createElement('h3');
+    title.textContent = `Scene ${name}`;
+    column.append(title);
+    for (const param of GRAIN_PARAMS) {
+      const label = document.createElement('label');
+      label.textContent = param.label;
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.max = '127';
+      input.value = String(state.scenes[name][param.id]);
+      input.addEventListener('change', () => {
+        state.scenes[name][param.id] = clamp7(input.value);
+        input.value = String(state.scenes[name][param.id]);
+        saveState();
+      });
+      label.append(input);
+      column.append(label);
+    }
+    box.append(column);
   }
 }
 
@@ -131,7 +239,6 @@ function buildKeyboard() {
   const keyboard = $('keyboard');
   const whiteSemitones = [0, 2, 4, 5, 7, 9, 11, 12];
   const blackSemitones = [1, 3, 6, 8, 10];
-  const whitePositions = [0, 1, 2, 3, 4, 5, 6, 7];
 
   for (const semitone of whiteSemitones) {
     const key = document.createElement('button');
@@ -184,59 +291,80 @@ function releaseAllKeys() {
   }
 }
 
+function axisMapping(axis, delta) {
+  const cfg = state[axis];
+  return mapGesture(gestureById(cfg.gesture), delta, {
+    ccForParam,
+    range: cfg.range,
+    curve: cfg.curve,
+    invert: cfg.invert,
+    deadZone: 3,
+  });
+}
+
+function sendAxis(axis, delta) {
+  if (!state[axis].enabled) return;
+  const { cc, bend } = axisMapping(axis, delta);
+  for (const target of cc) midi.cc(channel(), target.controller, target.value);
+  if (bend !== null) midi.pitchBend(channel(), bend);
+  $(`${axis}-values`).textContent = cc.length
+    ? cc.map((target) => `${target.label} ${target.value}`).join(' · ')
+    : `BEND ${bend}`;
+}
+
+function resetAxis(axis) {
+  const { cc, bend } = axisMapping(axis, 0);
+  for (const target of cc) midi.cc(channel(), target.controller, target.value);
+  if (bend !== null) midi.pitchBend(channel(), bend);
+}
+
 function cleanupMidi() {
-  midi.panic(channel(), channel()); // note-offs on original channels + CC123/120/121
+  midi.panic(channel(), channel());
   if (tilt.enabled) {
-    for (const axis of ['x', 'y']) {
-      midi.cc(channel(), targetById(state[axis].target).cc, clamp7(state[axis].neutral));
-    }
+    resetAxis('x');
+    resetAxis('y');
   }
   releaseAllKeys();
+}
+
+function sendScene(name) {
+  const scene = state.scenes[name];
+  if (!scene) return;
+  for (const param of GRAIN_PARAMS) {
+    midi.cc(channel(), state.grainCC[param.id], clamp7(scene[param.id] ?? param.neutral));
+  }
+  state.activeScene = name;
+  saveState();
+  $('scene-active').textContent = `Active: ${name}`;
+}
+
+function flipScene() {
+  sendScene(state.activeScene === 'A' ? 'B' : 'A');
 }
 
 let padPointer = null;
 let padSentAt = 0;
 
-function padToCC(event) {
+function padPosition(event) {
   const pad = $('xy');
   const rect = pad.getBoundingClientRect();
-  const nx = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  const ny = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-  return { x: clamp7(nx * 127), y: clamp7((1 - ny) * 127), nx, ny };
+  const nx = clamp01((event.clientX - rect.left) / rect.width);
+  const ny = clamp01((event.clientY - rect.top) / rect.height);
+  return { nx, ny };
 }
 
 function sendPad(event, force = false) {
   const now = performance.now();
   if (!force && now - padSentAt < 25) return;
   padSentAt = now;
-  const { x, y, nx, ny } = padToCC(event);
-  const xTarget = targetById(state.x.target);
-  const yTarget = targetById(state.y.target);
-  midi.cc(channel(), xTarget.cc, x);
-  midi.cc(channel(), yTarget.cc, y);
-  $('xy-x').textContent = String(x);
-  $('xy-y').textContent = String(y);
+  const { nx, ny } = padPosition(event);
+  sendAxis('x', (nx * 2 - 1) * state.x.range);
+  sendAxis('y', ((1 - ny) * 2 - 1) * state.y.range);
   $('xy-dot').style.left = `${nx * 100}%`;
   $('xy-dot').style.top = `${ny * 100}%`;
 }
 
 function wireEvents() {
-  const midiweb = window.midiweb;
-  const btSetup = $('bt-setup');
-  const canOpenBluetoothSetup = Boolean(
-    midiweb?.bluetoothMIDIAvailable && typeof midiweb.openBluetoothMIDI === 'function'
-  );
-  btSetup.disabled = !canOpenBluetoothSetup;
-  btSetup.title = canOpenBluetoothSetup ? '' : 'Requires MIDIWeb Browser 2.0.7+ on iPhone/iPad';
-  btSetup.addEventListener('click', () => {
-    // Must be called synchronously from the tap; MIDIWeb presents its dialog.
-    if (!midiweb?.openBluetoothMIDI?.()) {
-      $('status').textContent = 'Bluetooth MIDI setup needs MIDIWeb Browser 2.0.7+ on iPhone/iPad.';
-      return;
-    }
-    $('status').textContent = 'Bluetooth MIDI setup opened. Connect the FM-1 there, then select it as the output.';
-  });
-
   $('connect').addEventListener('click', async () => {
     try {
       const outputs = await midi.connect();
@@ -259,12 +387,9 @@ function wireEvents() {
   });
   $('panic').addEventListener('click', () => midi.panic(channel(), channel()));
 
-  $('preset-down').addEventListener('click', () => changePreset(-1));
-  $('preset-up').addEventListener('click', () => changePreset(1));
-
   const pad = $('xy');
   pad.addEventListener('pointerdown', (event) => {
-    if (tilt.enabled) return; // tilt owns the CCs while it is running
+    if (tilt.enabled) return;
     padPointer = event.pointerId;
     pad.setPointerCapture(event.pointerId);
     sendPad(event, true);
@@ -276,21 +401,19 @@ function wireEvents() {
   pad.addEventListener('pointercancel', () => { padPointer = null; });
 
   for (const axis of ['x', 'y']) {
-    $(`${axis}-target`).addEventListener('change', (event) => {
-      state[axis].target = event.target.value;
-      const target = targetById(state[axis].target);
-      state[axis].neutral = target.neutral;
-      saveState();
-      syncAxisInputs();
-      applyTiltConfig();
-    });
-    $(`${axis}-neutral`).addEventListener('change', (event) => {
-      state[axis].neutral = clamp7(event.target.value);
+    $(`${axis}-gesture`).addEventListener('change', (event) => {
+      state[axis].gesture = event.target.value;
       saveState();
       applyTiltConfig();
     });
     $(`${axis}-range`).addEventListener('change', (event) => {
-      state[axis].range = Math.max(5, Math.min(90, Number(event.target.value) || 45));
+      state[axis].range = clamp(event.target.value, 5, 90);
+      event.target.value = String(state[axis].range);
+      saveState();
+      applyTiltConfig();
+    });
+    $(`${axis}-curve`).addEventListener('change', (event) => {
+      state[axis].curve = CURVES.has(event.target.value) ? event.target.value : 'linear';
       saveState();
       applyTiltConfig();
     });
@@ -299,7 +422,41 @@ function wireEvents() {
       saveState();
       applyTiltConfig();
     });
+    $(`${axis}-enabled`).addEventListener('change', (event) => {
+      state[axis].enabled = event.target.checked;
+      saveState();
+      applyTiltConfig();
+    });
   }
+
+  $('threshold-enabled').addEventListener('change', (event) => {
+    state.threshold.enabled = event.target.checked;
+    saveState();
+    applyTiltConfig();
+  });
+  $('threshold-degrees').addEventListener('change', (event) => {
+    state.threshold.degrees = clamp(event.target.value, 10, 80);
+    event.target.value = String(state.threshold.degrees);
+    saveState();
+    applyTiltConfig();
+  });
+  $('shake-enabled').addEventListener('change', (event) => {
+    state.shake.enabled = event.target.checked;
+    saveState();
+    applyTiltConfig();
+    if (event.target.checked && tilt.enabled && !tilt.shakeAvailable) {
+      $('tilt-state').textContent = 'Tilt: shake not available on this device/browser.';
+    }
+  });
+  $('shake-threshold').addEventListener('change', (event) => {
+    state.shake.threshold = clamp(event.target.value, 0.5, 5);
+    event.target.value = String(state.shake.threshold);
+    saveState();
+    applyTiltConfig();
+  });
+
+  $('scene-a').addEventListener('click', () => sendScene('A'));
+  $('scene-b').addEventListener('click', () => sendScene('B'));
 
   $('tilt-enable').addEventListener('click', async () => {
     try {
@@ -307,11 +464,10 @@ function wireEvents() {
       applyTiltConfig();
       padPointer = null;
       $('xy').classList.add('locked');
-      $('xy-hint').textContent = 'Tilt is driving these CCs; disable tilt to use the pad.';
+      $('xy-hint').textContent = 'Tilt is driving the gestures; disable tilt to use the pad.';
       $('tilt-enable').disabled = true;
       $('tilt-calibrate').disabled = false;
       $('tilt-disable').disabled = false;
-      $('tilt-state').textContent = 'Tilt enabled; hold the phone how you want neutral to be, then calibrate.';
     } catch (error) {
       $('tilt-state').textContent = error.message;
     }
@@ -321,38 +477,30 @@ function wireEvents() {
       ? 'Calibrated at current orientation.' : 'Waiting for orientation data.';
   });
   $('tilt-disable').addEventListener('click', () => {
-    for (const axis of ['x', 'y']) {
-      midi.cc(channel(), targetById(state[axis].target).cc, clamp7(state[axis].neutral));
-    }
+    resetAxis('x');
+    resetAxis('y');
+    midi.pitchBend(channel(), 8192);
     tilt.disable();
     $('xy').classList.remove('locked');
     $('xy-hint').textContent = PAD_HINT;
     $('tilt-enable').disabled = false;
     $('tilt-calibrate').disabled = true;
     $('tilt-disable').disabled = true;
-    $('tilt-state').textContent = 'Tilt off; CCs returned to neutral.';
+    $('x-values').textContent = '—';
+    $('y-values').textContent = '—';
   });
 }
 
-function changePreset(delta) {
-  state.preset = (state.preset + delta + 128) % 128;
-  saveState();
-  midi.programChange(channel(), state.preset);
-  $('preset-label').textContent = `PC ${state.preset}`;
-}
-
-tilt.onState = (message) => { $('tilt-state').textContent = `Tilt: ${message}.`; };
-tilt.onValue = ({ values, dx, dy }) => {
-  for (const axis of ['x', 'y']) {
-    if (!(axis in values)) continue;
-    const target = targetById(state[axis].target);
-    midi.cc(channel(), target.cc, values[axis]);
-    $(`xy-${axis}`).textContent = String(values[axis]);
-  }
-  const nx = Math.max(0, Math.min(1, (dx + 45) / 90));
-  const ny = Math.max(0, Math.min(1, (45 - dy) / 90));
+tilt.onValue = ({ dx, dy }) => {
+  sendAxis('x', dx);
+  sendAxis('y', dy);
+  const nx = clamp01((dx + state.x.range) / (2 * state.x.range));
+  const ny = clamp01((state.y.range - dy) / (2 * state.y.range));
   $('xy-dot').style.left = `${nx * 100}%`;
   $('xy-dot').style.top = `${ny * 100}%`;
+};
+tilt.onEvent = ({ type }) => {
+  if (type === 'threshold' || type === 'shake') flipScene();
 };
 
 populateSelects();
@@ -360,7 +508,6 @@ buildKeyboard();
 wireEvents();
 applyTiltConfig();
 renderConnection();
-$('preset-label').textContent = `PC ${state.preset}`;
 $('tilt-state').textContent = 'Tilt off.';
 
 window.addEventListener('pagehide', cleanupMidi);
