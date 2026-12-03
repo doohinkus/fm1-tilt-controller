@@ -11,8 +11,26 @@ import {
   writeSavedPresets,
 } from './user-presets.js';
 import '../fm1/samples-core.js';
-import { connectLibrary, readBank, packBank, writeBank, downloadBank, soundUrls } from '../fm1/bank.js';
+import {
+  connectLibrary,
+  readBank,
+  packBank,
+  writeBank,
+  downloadBank,
+  soundUrls,
+  wavFilename,
+} from '../fm1/bank.js';
 import { encode, decodeWav } from '../fm1/encode.js';
+import {
+  addNote,
+  addPattern,
+  bumpBpm,
+  patternNotes,
+  readBpm,
+  setDensity,
+  setPatternNote,
+  shiftAllNotes,
+} from './quick-edit.js';
 
 const $ = (id) => document.getElementById(id);
 let savedPresets = [];
@@ -28,6 +46,10 @@ let index = 0;
 let switching = false;
 let library = null;
 let entries = null;
+let bankDirty = false;
+let bankWritten = false;
+let noteIndex = 0;
+let originalNotes = []; // pitch each note had when the pattern was loaded
 let playT0 = null; // diagnostic: when the last Play/preset switch began
 
 const bankStatus = (text) => { $('fm1-bank-status').textContent = text; };
@@ -39,20 +61,168 @@ function renderSlots() {
     `${i + 1}: ${slot.name || 'empty'} (${(slot.frames / 32000).toFixed(2)}s)`).join(' · ');
 }
 
-function bankReady() {
-  const ok = Boolean(midi.connected && midi.access?.sysexEnabled);
-  for (const id of ['fm1-read-bank', 'fm1-write-bank']) $(id).disabled = !ok;
-  if (!ok) $('fm1-backup').disabled = true;
-  bankStatus(ok
-    ? 'SysEx MIDI connected. Read the bank before writing.'
-    : 'Connect MIDI with SysEx to begin.');
+// One derived state drives every button's enabled/disabled state and its reason.
+const BANK_PHASES = {
+  disconnected: ['Disconnected', 'Connect MIDI with SysEx to begin.'],
+  connected: ['Connected', 'SysEx MIDI connected. Read the bank before writing.'],
+  loaded: ['Bank loaded', 'Pick a WAV and encode it into a slot.'],
+  staged: ['Slots staged', 'Nothing on the FM-1 has changed yet — press Write to FM-1.'],
+  written: ['Written', 'Bank written and read back. Retrigger the SAMPLER slot to hear it.'],
+};
+const BANK_BUTTON_LABELS = {
+  'fm1-read-bank': 'Read bank',
+  'fm1-backup': 'Back up',
+  'fm1-write-bank': 'Write',
+  'fm1-load-slot': 'Encode',
+};
+
+function bankPhase() {
+  if (!midi.connected || !midi.access?.sysexEnabled) return 'disconnected';
+  if (!entries) return 'connected';
+  if (bankDirty) return 'staged';
+  return bankWritten ? 'written' : 'loaded';
+}
+
+const wavInput = () => $('fm1-wav-raw').value.trim() || $('fm1-wav-url').value || '';
+
+function sampleNameFor(url) {
+  return wavFilename(url).replace(/\.[^./]+$/, '').replace(/[^\x20-\x7e]/g, '_').slice(0, 15);
+}
+
+function autoFillSampleName() {
+  const nameField = $('fm1-sample-name');
+  if (nameField.value.trim()) return;
+  const url = wavInput();
+  if (!url) return;
+  try {
+    nameField.value = sampleNameFor(url);
+  } catch {
+    // Malformed filename: leave the Name field empty for the user to fill in.
+  }
+}
+
+function renderBankUi() {
+  const phase = bankPhase();
+  const url = wavInput();
+  const reasons = {
+    'fm1-read-bank': phase === 'disconnected' ? 'Connect MIDI with SysEx first.' : '',
+    'fm1-backup': !entries ? 'Read the bank first.' : '',
+    'fm1-write-bank': phase === 'disconnected' ? 'Connect MIDI with SysEx first.' : !entries ? 'Read the bank first.' : '',
+    'fm1-load-slot': !entries ? 'Read the bank first.' : !url ? 'Choose or paste a WAV URL first.' : '',
+  };
+  for (const [id, reason] of Object.entries(reasons)) {
+    $(id).disabled = Boolean(reason);
+    $(id).title = reason || '';
+  }
+  const [label, description] = BANK_PHASES[phase];
+  $('fm1-bank-state').textContent = `State: ${label} — ${description}`;
+  const disabled = Object.entries(reasons)
+    .filter(([, reason]) => reason)
+    .map(([id, reason]) => `${BANK_BUTTON_LABELS[id]}: ${reason}`);
+  $('fm1-bank-why').textContent = disabled.length ? `Disabled — ${disabled.join(' · ')}` : '';
 }
 
 const setError = (text) => { $('strudel-error').textContent = text || ''; };
 const setStatus = (text) => { $('strudel-status').textContent = text; };
 
+function emptyMonitorItem() {
+  const item = document.createElement('li');
+  item.id = 'strudel-monitor-empty';
+  item.className = 'monitor-empty';
+  item.textContent = 'No MIDI messages yet — press Test note or Play.';
+  return item;
+}
+
+function renderConnection() {
+  const connected = Boolean(midi.connected);
+  const pill = $('strudel-conn-pill');
+  pill.textContent = connected ? '● Connected' : '○ Not connected';
+  pill.classList.toggle('connected', connected);
+  $('strudel-connect').textContent = connected ? 'Reconnect' : 'Connect MIDI';
+  let next;
+  if (!midi.supported) {
+    next = 'Web MIDI is unavailable here. On iPhone, use MIDIWeb Browser over HTTPS.';
+  } else if (!midi.access) {
+    next = 'Tap Connect MIDI to allow Web MIDI.';
+  } else if (!midi.outputs().length) {
+    next = 'No ports found. Start MidiWrench and connect it to the FM-1 BLE.';
+  } else if (!connected) {
+    next = 'Choose an output above, then tap Connect MIDI.';
+  } else {
+    next = 'Ready — pick a preset and press Play.';
+  }
+  $('strudel-connection-next').textContent = next;
+  $('strudel-midi-state').textContent = `Web MIDI: ${midiStatus()}`;
+}
+
+function setPlaying(playing) {
+  const button = $('strudel-play');
+  button.classList.toggle('playing', playing);
+  button.textContent = playing ? '▶ PLAYING' : '▶ PLAY';
+}
+
+function refreshQuickEditLabels() {
+  $('strudel-bpm').textContent = `${readBpm($('strudel-code').value)} BPM`;
+}
+
+function syncNoteSelection() {
+  const notes = patternNotes($('strudel-code').value);
+  noteIndex = Math.min(noteIndex, Math.max(0, notes.length - 1));
+}
+
+function renderNotePicker() {
+  syncNoteSelection();
+  renderCodeHighlight();
+}
+
+// The textarea cannot style part of its text, so a mirrored layer behind it
+// paints the selected note while the real, editable textarea stays on top.
+function renderCodeHighlight() {
+  const code = $('strudel-code').value;
+  const layer = $('strudel-code-highlight');
+  const notes = patternNotes(code);
+  const target = notes[Math.min(noteIndex, notes.length - 1)];
+  if (!target) {
+    layer.textContent = code;
+    return;
+  }
+  layer.replaceChildren(
+    document.createTextNode(code.slice(0, target.start)),
+    Object.assign(document.createElement('mark'), {
+      textContent: code.slice(target.start, target.start + target.length),
+    }),
+    document.createTextNode(code.slice(target.start + target.length)),
+  );
+}
+
+async function quickEdit(transform, { playAfter = true } = {}) {
+  const code = $('strudel-code').value;
+  const next = transform(code);
+  if (next === code) return;
+  $('strudel-code').value = next;
+  refreshQuickEditLabels();
+  syncNoteSelection();
+  renderNotePicker();
+  $('strudel-editor-state').textContent = 'Applied edit.';
+  setError('');
+  if (!playAfter) {
+    $('strudel-current').textContent = 'Note changed — press Play or Apply to hear it.';
+    return;
+  }
+  setPlaying(true);
+  $('strudel-current').textContent = 'Playing: edited pattern';
+  try {
+    await play(next);
+  } catch (err) {
+    setPlaying(false);
+    $('strudel-current').textContent = 'Edit failed — press Stop.';
+    setError(err.message);
+  }
+}
+
 function logMonitor(text) {
   const list = $('strudel-monitor');
+  $('strudel-monitor-empty')?.remove();
   const item = document.createElement('li');
   const elapsed = playT0 === null ? '' : `+${Math.round(performance.now() - playT0)}ms `;
   item.textContent = elapsed + text;
@@ -120,7 +290,9 @@ function persistPresets() {
 
 function renderPresets() {
   const box = $('strudel-presets');
+  const select = $('strudel-preset-select');
   box.replaceChildren();
+  select.replaceChildren();
   presets.forEach((preset, i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -130,7 +302,13 @@ function renderPresets() {
     button.title = isUserPreset(preset) ? 'Your saved preset' : 'Built-in preset';
     button.addEventListener('click', () => switchTo(i));
     box.append(button);
+
+    const option = document.createElement('option');
+    option.value = String(i);
+    option.textContent = preset.label;
+    select.append(option);
   });
+  select.value = String(index);
 }
 
 function showPreset(preset) {
@@ -140,6 +318,12 @@ function showPreset(preset) {
     : `${preset.label} (copy)`;
   $('strudel-delete').disabled = !isUserPreset(preset);
   renderPresets();
+  refreshQuickEditLabels();
+  originalNotes = patternNotes(preset.code).map((note) => note.midi);
+  syncNoteSelection();
+  renderNotePicker();
+  $('strudel-density').value = '50';
+  $('strudel-current').textContent = `Ready: ${preset.label} — press Play.`;
 }
 
 async function switchTo(next) {
@@ -160,6 +344,7 @@ async function switchTo(next) {
     }
     await play(preset.code);
     logMonitor('evaluated');
+    setPlaying(true);
     $('strudel-midi-state').textContent = `Web MIDI: ${midiStatus()}`;
     $('strudel-current').textContent = `Playing: ${preset.label}`;
   } catch (err) {
@@ -175,7 +360,8 @@ midi.onChange = () => {
   watchOutputs();
   $('strudel-test-note').disabled = !midi.connected;
   $('strudel-test-all').disabled = !midi.connected;
-  bankReady();
+  renderBankUi();
+  renderConnection();
   setStatus(midi.connected
     ? `Connected to ${midi.output.name || 'FM-1'}`
     : midi.access ? 'MIDI access granted; choose an output.' : 'Not connected.');
@@ -188,6 +374,7 @@ $('strudel-connect').addEventListener('click', async () => {
     renderOutputs();
     if (!midi.connected && outputs.length) midi.select(preferredOutputId(outputs));
     applyOutput();
+    renderConnection();
     setStatus(midi.connected
       ? `Connected to ${midi.output.name || 'FM-1'}`
       : 'MIDI access granted; choose an output.');
@@ -219,10 +406,12 @@ $('strudel-test-all').addEventListener('click', () => {
 $('strudel-play').addEventListener('click', () => switchTo(index));
 $('strudel-stop').addEventListener('click', () => {
   stop();
+  setPlaying(false);
   $('strudel-current').textContent = 'Stopped.';
 });
 $('strudel-copy-monitor').addEventListener('click', async () => {
   const text = Array.from($('strudel-monitor').children)
+    .filter((item) => !item.classList.contains('monitor-empty'))
     .reverse()
     .map((item) => item.textContent)
     .join('\n');
@@ -243,6 +432,72 @@ $('strudel-copy-monitor').addEventListener('click', async () => {
 });
 $('strudel-prev').addEventListener('click', () => switchTo(index - 1));
 $('strudel-next').addEventListener('click', () => switchTo(index + 1));
+$('strudel-preset-select').addEventListener('change', (event) => {
+  switchTo(Number(event.target.value));
+});
+
+$('strudel-bpm-down').addEventListener('click', () => quickEdit((code) => bumpBpm(code, -5)));
+$('strudel-bpm-up').addEventListener('click', () => quickEdit((code) => bumpBpm(code, 5)));
+function moveHighlight(direction) {
+  const notes = patternNotes($('strudel-code').value);
+  if (!notes.length) return;
+  noteIndex = (noteIndex + direction + notes.length) % notes.length;
+  renderNotePicker();
+}
+
+$('strudel-note-prev').addEventListener('click', () => moveHighlight(-1));
+$('strudel-note-next').addEventListener('click', () => moveHighlight(1));
+
+// Each tap writes the next pitch into the highlighted note in the code box.
+$('strudel-select-note').addEventListener('click', () => {
+  const notes = patternNotes($('strudel-code').value);
+  if (!notes.length) return;
+  const index = Math.min(noteIndex, notes.length - 1);
+  const nextMidi = notes[index].midi >= 127 ? 0 : notes[index].midi + 1;
+  quickEdit((code) => setPatternNote(code, index, nextMidi), { playAfter: false });
+});
+
+$('strudel-restore-note').addEventListener('click', () => {
+  const notes = patternNotes($('strudel-code').value);
+  const index = Math.min(noteIndex, notes.length - 1);
+  const original = originalNotes[index];
+  if (original === undefined || notes[index]?.midi === original) return;
+  quickEdit((code) => setPatternNote(code, index, original), { playAfter: false });
+});
+
+$('strudel-code').addEventListener('input', () => {
+  // A hand edit becomes the new baseline that Restore Note returns to.
+  originalNotes = patternNotes($('strudel-code').value).map((note) => note.midi);
+  syncNoteSelection();
+  renderNotePicker();
+  refreshQuickEditLabels();
+});
+$('strudel-code').addEventListener('scroll', () => {
+  $('strudel-code-highlight').scrollTop = $('strudel-code').scrollTop;
+});
+window.addEventListener('resize', renderCodeHighlight);
+$('strudel-oct-down').addEventListener('click', () => quickEdit((code) => shiftAllNotes(code, -12)));
+$('strudel-oct-up').addEventListener('click', () => quickEdit((code) => shiftAllNotes(code, 12)));
+$('strudel-density').addEventListener('change', (event) => {
+  quickEdit((code) => setDensity(code, Number(event.target.value)));
+});
+$('strudel-add-note').addEventListener('click', () => quickEdit(addNote));
+$('strudel-add-pattern').addEventListener('click', () => quickEdit(addPattern));
+
+$('strudel-edit-toggle').addEventListener('click', () => {
+  const code = $('strudel-code');
+  const expanded = code.classList.toggle('expanded');
+  $('strudel-edit-toggle').textContent = expanded ? 'Done editing' : 'Edit code';
+  renderCodeHighlight();
+});
+$('strudel-import-toggle').addEventListener('click', () => {
+  const box = $('strudel-import-box');
+  box.hidden = !box.hidden;
+  $('strudel-import-toggle').textContent = box.hidden ? 'Import' : 'Close import';
+});
+$('strudel-clear-monitor').addEventListener('click', () => {
+  $('strudel-monitor').replaceChildren(emptyMonitorItem());
+});
 
 $('strudel-import').addEventListener('click', () => {
   try {
@@ -250,6 +505,8 @@ $('strudel-import').addEventListener('click', () => {
     const count = presets.filter(isUserPreset).length + 1;
     presets.push(makeUserPreset(`Imported ${count}`, code));
     persistPresets();
+    $('strudel-import-box').hidden = true;
+    $('strudel-import-toggle').textContent = 'Import';
     switchTo(presets.length - 1);
   } catch (err) {
     setError(err.message);
@@ -265,6 +522,9 @@ $('strudel-apply').addEventListener('click', async () => {
   setError('');
   try {
     await play(code);
+    setPlaying(true);
+    refreshQuickEditLabels();
+    $('strudel-current').textContent = 'Playing: edited pattern';
     $('strudel-editor-state').textContent = 'Applied. Save preset to keep it.';
   } catch (err) {
     setError(err.message);
@@ -358,10 +618,10 @@ $('fm1-read-bank').addEventListener('click', async () => {
     bankStatus('Reading device sample bank…');
     library = await connectLibrary(midi.access);
     entries = await readBank(library, bankProgress);
+    bankDirty = false;
+    bankWritten = false;
     renderSlots();
-    $('fm1-backup').disabled = false;
-    $('fm1-write-bank').disabled = false;
-    $('fm1-load-slot').disabled = false;
+    renderBankUi();
     bankStatus(`Bank read. ${entries.filter((s) => s.frames).length}/8 slots in use. Back it up before editing.`);
   } catch (err) {
     bankStatus(`Read failed: ${err.message}`);
@@ -383,10 +643,12 @@ $('fm1-find-wav').addEventListener('click', async () => {
     urls.forEach((url) => {
       const option = document.createElement('option');
       option.value = url;
-      option.textContent = decodeURIComponent(url.split('/').pop());
+      option.textContent = wavFilename(url);
       select.append(option);
     });
     $('fm1-wav-raw').value = urls[0] || '';
+    autoFillSampleName();
+    renderBankUi();
     bankStatus(`Found ${urls.length} WAV file(s) for that sound.`);
   } catch (err) {
     bankStatus(`Lookup failed: ${err.message}`);
@@ -394,9 +656,8 @@ $('fm1-find-wav').addEventListener('click', async () => {
 });
 
 $('fm1-load-slot').addEventListener('click', async () => {
-  if (!entries) return bankStatus('Read the device bank first.');
-  const url = $('fm1-wav-raw').value.trim() || $('fm1-wav-url').value;
-  if (!url) return bankStatus('Pick a WAV URL first.');
+  const url = wavInput();
+  if (!entries || !url) return bankStatus('Read the bank and pick a WAV URL first.');
   try {
     const slot = Number($('fm1-slot').value);
     bankStatus('Downloading and decoding WAV…');
@@ -413,8 +674,10 @@ $('fm1-load-slot').addEventListener('click', async () => {
     const data = await encode(pcm);
     const name = ($('fm1-sample-name').value || 'SAMPLE').replace(/[^\x20-\x7e]/g, '_').slice(0, 15);
     entries[slot] = { name, frames, data };
+    bankDirty = true;
+    bankWritten = false;
     renderSlots();
-    $('fm1-write-bank').disabled = !library;
+    renderBankUi();
     bankStatus(`Slot ${slot + 1} ready (${duration.toFixed(2)}s). Nothing on the FM-1 has changed yet — press Write to FM-1.`);
   } catch (err) {
     bankStatus(`Load failed: ${err.message}`);
@@ -428,11 +691,20 @@ $('fm1-write-bank').addEventListener('click', async () => {
     bankStatus('Writing bank to FM-1…');
     const bank = packBank(entries);
     await writeBank(library, bank, bankProgress);
+    bankDirty = false;
+    bankWritten = true;
+    renderBankUi();
     bankStatus('Bank written and read back identically. Retrigger the SAMPLER slot to hear it.');
   } catch (err) {
     bankStatus(`Write failed: ${err.message}. Re-write a full backup to recover.`);
   }
 });
+
+for (const id of ['fm1-wav-raw', 'fm1-wav-url']) {
+  const update = () => { autoFillSampleName(); renderBankUi(); };
+  $(id).addEventListener('input', update);
+  $(id).addEventListener('change', update);
+}
 
 tilt.onState = (text) => { $('strudel-tilt-state').textContent = `Tilt: ${text}`; };
 tilt.onEvent = ({ type }) => {
@@ -477,7 +749,8 @@ document.addEventListener('visibilitychange', () => {
 
 showPreset(presets[index]);
 renderOutputs();
-bankReady();
+renderBankUi();
+renderConnection();
 init({
   port: midi.output?.name || '',
   channel: Number($('strudel-channel').value) || 1,

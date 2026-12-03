@@ -30,14 +30,79 @@ export function downloadBank(entries, filename = 'FM1-samples.fm1s') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Fetch a Strudel strudel.json map and return the file paths for one sound name. */
+const HTTP_URL = /^https?:\/\//i;
+const excerpt = (text) => String(text ?? '').replace(/\s+/g, ' ').slice(0, 80);
+
+/**
+ * Fetch a Strudel strudel.json map and return the file paths for one sound name.
+ * Errors name the offending URL, entry, or response so WebKit's opaque
+ * "Lookup failed" is actionable instead of silent.
+ */
 export async function soundUrls(mapUrl, name) {
-  const response = await fetch(mapUrl);
-  if (!response.ok) throw Error(`Could not load sample map (${response.status})`);
-  const map = await response.json();
-  const base = map._base || new URL('.', mapUrl).href;
-  const entry = map[name];
-  if (entry === undefined) throw Error(`Sound "${name}" is not in this map`);
+  const url = String(mapUrl ?? '').trim();
+  if (!HTTP_URL.test(url)) {
+    throw Error('Map URL must start with https:// (http:// is also allowed)');
+  }
+  const key = String(name ?? '').trim();
+  if (!key) throw Error('Sound name is required');
+
+  let response;
+  try {
+    response = await fetch(url);
+  } catch (err) {
+    throw Error(`Could not fetch map ${url}: ${err.message}`);
+  }
+  if (!response.ok) {
+    throw Error(`Could not load sample map ${url} (HTTP ${response.status})`);
+  }
+
+  const contentType = response.headers?.get?.('content-type') || 'unknown';
+  let text;
+  try {
+    text = await response.text();
+  } catch (err) {
+    throw Error(`Could not read map ${url}: ${err.message}`);
+  }
+  let map;
+  try {
+    map = JSON.parse(text);
+  } catch (err) {
+    throw Error(
+      `Map ${url} is not JSON (HTTP ${response.status}, content-type ${contentType}): `
+      + `${excerpt(text) || err.message}`,
+    );
+  }
+  if (typeof map !== 'object' || map === null || Array.isArray(map)) {
+    throw Error(`Map ${url} is not a JSON object`);
+  }
+
+  let base;
+  try {
+    base = map._base || new URL('.', url).href;
+  } catch (err) {
+    throw Error(`Invalid map base in ${url}: ${err.message}`);
+  }
+  const entry = map[key];
+  if (entry === undefined) throw Error(`Sound "${key}" is not in this map`);
   const paths = Array.isArray(entry) ? entry : [entry];
-  return paths.map((path) => new URL(path, base).href);
+  return paths.map((path) => {
+    if (typeof path !== 'string' || !path) {
+      throw Error(`Sound "${key}" has an invalid WAV entry: ${String(path)}`);
+    }
+    try {
+      return new URL(path, base).href;
+    } catch (err) {
+      throw Error(`Invalid WAV path "${path}" for sound "${key}": ${err.message}`);
+    }
+  });
+}
+
+/** Decode the filename portion of a WAV URL, naming the filename on failure. */
+export function wavFilename(url) {
+  const raw = String(url ?? '').split('/').pop() || '';
+  try {
+    return decodeURIComponent(raw);
+  } catch (err) {
+    throw Error(`Invalid WAV filename "${raw}": ${err.message}`);
+  }
 }
