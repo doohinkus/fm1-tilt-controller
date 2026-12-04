@@ -1,6 +1,11 @@
 // Built-in pattern presets. These stay read-only; edits become separate user
 // presets stored by src/strudel/user-presets.js.
 
+// Strudel's default sample maps. This engine is built from individual packages,
+// so it does not inherit the REPL's prebake; presets that use s()/banks load them.
+export const DIRT_SAMPLES_MAP = 'https://cdn.jsdelivr.net/gh/tidalcycles/Dirt-Samples@master/strudel.json';
+export const DRUM_MACHINES_MAP = 'https://cdn.jsdelivr.net/gh/felixroos/dough-samples@main/tidal-drum-machines.json';
+
 export const PRESETS = [
   {
     id: 'workshop',
@@ -47,6 +52,56 @@ export const PRESETS = [
     code: [
       '$: n("0 1 [4 3] 2 0 2 [~ 3] 4").sound("casio").pan(0)',
       '$: n("0 1 [4 3] 2 0 2 [~ 3] 4").sound("jazz").pan(1).rev()',
+    ].join('\n'),
+  },
+  {
+    id: '808-four',
+    label: '808 · four on the floor',
+    code: [
+      '// FM-1 808 kit: set a track to 808 and this page Ch to it (10 = track 8).',
+      '// bd=36 sd=38 hh=42 oh=46 — full map in README.',
+      'setcps(0.6)',
+      '$: s("bd*4,[~ sd]*2,hh*8,oh*2").bank("FM1_808")',
+    ].join('\n'),
+  },
+  {
+    id: '808-boombap',
+    label: '808 · boom bap',
+    code: [
+      '// Syncopated kick and snare on the FM-1 808 kit. Ch must match its track.',
+      'setcps(0.5)',
+      '$: s("bd ~ ~ bd ~ ~ sd ~ bd ~ ~ ~ sd ~ bd ~,hh*16").bank("FM1_808")',
+    ].join('\n'),
+  },
+  {
+    id: '808-trap',
+    label: '808 · trap + tom fill',
+    code: [
+      '// Sixteenth hats with a tom fill every other cycle (FM-1 808 kit).',
+      'setcps(0.45)',
+      '$: s("bd*2,[~ sd],hh*16").bank("FM1_808")',
+      '$: s("~ ~ ~ ~ ~ ~ ~ ~ lt mt ht sd").bank("FM1_808").slow(2)',
+    ].join('\n'),
+  },
+  {
+    id: 'samples-808',
+    label: 'Samples · 808 default kit',
+    requiresSamples: [DIRT_SAMPLES_MAP],
+    code: [
+      '// Strudel default samples: sound comes from the phone, not the FM-1.',
+      'setcps(0.5)',
+      '$: s("bd sd [~ bd] sd,hh*16, misc")',
+    ].join('\n'),
+  },
+  {
+    id: 'samples-banks',
+    label: 'Samples · 808 bank switch',
+    requiresSamples: [DRUM_MACHINES_MAP],
+    code: [
+      '// Sound Banks: swap drum machines each cycle (phone audio).',
+      '// .bank("FM1_808") sends the same names to the FM-1 808 kit instead.',
+      'setcps(0.5)',
+      '$: s("bd sd [~ bd] sd,hh*16").bank("<RolandTR808 RolandTR909>")',
     ].join('\n'),
   },
 ];

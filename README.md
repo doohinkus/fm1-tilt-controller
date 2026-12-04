@@ -67,6 +67,43 @@ Sample files are fetched lazily on first play and need CORS permission (GitHub r
 The **Pattern effects · casio + jazz** preset loads Dirt-Samples automatically and plays on the phone's own
 audio output; use it alongside or instead of a `.midi()` preset depending on whether you want FM-1 sound.
 
+### 808 kits (FM-1 and Strudel samples)
+
+An FM-1 track set to the **808 engine** does not respond to melodic notes like `c4` or `48 52 55 59`.
+It listens for a fixed drum map on its input channel (channel 10 addresses track 8 by default; any track
+set to 808 responds on its own input channel, which the page's **Ch** selector sets). That is why normal
+Strudel note presets are silent with an 808 kit selected.
+
+The built-in `808 · ...` presets use Strudel's Sound Bank syntax with one reserved bank name:
+
+```
+// Set an FM-1 track to 808, set this page's Ch to that track's input (10 by default).
+$: s("bd sd [~ bd] sd,hh*16").bank("FM1_808")
+```
+
+`FM1_808` keeps `s()` mini-notation identical to Strudel's own examples — `bd`, `sd`, `hh`, `[~ bd]`,
+`hh*16` all work — but sends the mapped MIDI notes to the FM-1 instead of loading samples. No other bank
+name is affected: `.bank("RolandTR808")` and `.bank("<RolandTR808 RolandTR909>")` still play Strudel's
+samples on the phone, which is what the `Samples · 808 ...` presets demonstrate. Those two presets
+fetch Strudel's default maps (Dirt-Samples and dough-samples' `tidal-drum-machines.json`) on first
+play, since this engine is built from individual packages and does not inherit the REPL's prebake.
+
+The mapping (community firmware V14+, [midi.guide](https://midi.guide/d/m-vave/fm1-community/)):
+
+| Strudel name | FM-1 sound | Note | Strudel name | FM-1 sound | Note |
+| --- | --- | --- | --- | --- | --- |
+| `bd` | Kick / BD | 36 (35) | `lt` | Low tom | 41 (43) |
+| `rim`, `rs` | Rim / RS | 37 | `mt` | Mid tom | 45 (47) |
+| `sd` | Snare / SD | 38 (40) | `ht` | High tom | 48 (50) |
+| `cp` | Clap / CP | 39 | `hh`, `ch` | Closed hat / CH | 42 (44) |
+| `cb` | Cowbell / CB | 56 | `oh` | Open hat / OH | 46 |
+| `cr`, `cy`, `rd` | Cymbal / CY | 49 (51) | | | |
+
+`sh` → 42, `tb` → 37, `perc` → 39, `fx` → 49 and `misc` → 56 are approximations for names the 808 kit
+has no exact match for. Sample variants like `hh:0` are accepted and ignored. The map is published for
+FM1 Open V14+; the vendored SDK is V13, so if a note doesn't fire, sweep notes or check the version in
+M-VAVE's workbench.
+
 ### Loading samples onto the FM-1 over BLE
 
 The **Load sounds to FM-1 (BLE)** card writes directly into the FM-1 community firmware's 8-slot sampler

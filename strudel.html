@@ -28,6 +28,7 @@
       <details class="help">
         <summary>Connection help &amp; tests</summary>
         <p class="hint">On iPhone use MIDIWeb Browser over HTTPS. For BLE: run MidiWrench and connect it to the FM-1 BLE first — the port <b>FM1 Community_BLE Bluetooth</b> then appears here as a Web MIDI output. USB <b>Felucca</b> also works.</p>
+        <p class="hint">For the 808 presets, set an FM-1 track's engine to <b>808</b> and set <b>Ch</b> above to that track's input channel (10 = track 8 by default).</p>
         <div class="row">
           <button id="strudel-test-note" type="button" disabled>Test note</button>
           <button id="strudel-test-all" type="button" disabled>Test all channels</button>
@@ -145,6 +146,7 @@
       <details class="tool">
         <summary>Phone-audio samples</summary>
         <p class="hint">Accepts <code>github:user/repo</code>, a <code>strudel.json</code> URL, or <code>shabda:...</code>. Audio files load lazily on first play. The casio + jazz preset loads Dirt-Samples automatically.</p>
+        <p class="hint">Sound Banks work here too: <code>s("bd sd,hh*16").bank("RolandTR808")</code> plays on the phone. <code>.bank("FM1_808")</code> sends the same drum names to the FM-1's 808 kit over MIDI instead — no sample download.</p>
         <div class="row">
           <input id="strudel-sample-spec" type="text" placeholder="github:tidalcycles/Dirt-Samples">
           <button id="strudel-sample-load" type="button">Load samples</button>

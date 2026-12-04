@@ -338,9 +338,12 @@ async function switchTo(next) {
     setError('');
     showPreset(preset);
     if (preset.requiresSamples) {
-      $('strudel-samples-state').textContent = `Loading ${preset.requiresSamples}…`;
+      const maps = Array.isArray(preset.requiresSamples)
+        ? preset.requiresSamples.join(' + ')
+        : preset.requiresSamples;
+      $('strudel-samples-state').textContent = `Loading ${maps}…`;
       await loadSamples(preset.requiresSamples);
-      $('strudel-samples-state').textContent = `Loaded ${preset.requiresSamples}`;
+      $('strudel-samples-state').textContent = `Loaded ${maps}`;
     }
     await play(preset.code);
     logMonitor('evaluated');
