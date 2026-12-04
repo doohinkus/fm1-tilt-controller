@@ -1,12 +1,27 @@
-// Pure transforms behind the phone-friendly Quick edits controls. They only
-// touch the first note("...") / n("...") pattern, leaving setcps, effects,
-// channels and any other lines alone so the rest of the Strudel code survives.
+// Pure transforms behind the phone-friendly Quick edits controls. Note edits
+// touch the first note("...") / n("...") pattern; drum edits touch s("...")
+// patterns and their .bank() arguments. Everything else survives untouched.
+import { FM808_BANK, FM1808_NOTES } from './drum-map.js';
+import { DRUM_MACHINES_MAP } from './presets.js';
 
 const PATTERN_RE = /\b(?:note|n)\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*\)/;
 const TOKEN_RE = /([a-gA-G][#bB]?-?\d+|\d+)((?:\*[\d./]+|\/[\d.]+|[!?][\d.]*)*)/g;
+const SOUND_RE = /\bs\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*\)/g;
+const BANK_RE = /\.bank\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*\)/g;
+const DRUM_TOKEN_RE = /(~|[a-zA-Z]+)((?::\d+|\*[\d./]+|\/[\d.]+|[!?][\d.]*)*)/g;
+const BANK_NAME_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
 const CPS_RE = /\bsetcps\(\s*([0-9]*\.?[0-9]+)\s*\)/;
 const SEMITONES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const NAMES = ['c', 'cs', 'd', 'ds', 'e', 'f', 'fs', 'g', 'gs', 'a', 'as', 'b'];
+
+// Canonical FM-1 808 sounds (aliases such as ch/rs map to the same note) plus
+// a rest, which is just another option for a drum slot.
+export const BEAT_OPTIONS = Object.freeze([
+  'bd', 'sd', 'cp', 'rim', 'hh', 'oh', 'lt', 'mt', 'ht', 'cr', 'cb', '~',
+]);
+const DRUM_NAMES = new Set([...Object.keys(FM1808_NOTES), ...BEAT_OPTIONS]);
+const SAMPLE_BANKS = ['RolandTR808', 'RolandTR909'];
+export const BANK_OPTIONS = Object.freeze([FM808_BANK, ...SAMPLE_BANKS]);
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
@@ -185,4 +200,59 @@ export function setDensity(code, value) {
       return note + clean + (mark ? '?' : '');
     });
   });
+}
+
+function tokenEntry(kind, token, suffix, start, value) {
+  return { kind, token, suffix, start, length: token.length + suffix.length, value };
+}
+
+/**
+ * Every editable token in code order: notes, drum names/rests from all s()
+ * patterns, and each name inside a .bank() argument. Offsets are absolute in
+ * the full code so one token can be replaced without touching other lines.
+ */
+export function editableTokens(code) {
+  const text = String(code ?? '');
+  const tokens = patternNotes(text).map((note) => ({ ...note, kind: 'note', value: note.midi }));
+  for (const match of text.matchAll(SOUND_RE)) {
+    const inner = match[2];
+    const offset = match.index + match[0].indexOf(inner);
+    for (const hit of inner.matchAll(DRUM_TOKEN_RE)) {
+      if (!DRUM_NAMES.has(hit[1])) continue;
+      tokens.push(tokenEntry('beat', hit[1], hit[2] || '', offset + hit.index, hit[1]));
+    }
+  }
+  for (const match of text.matchAll(BANK_RE)) {
+    const inner = match[2];
+    const offset = match.index + match[0].indexOf(inner);
+    for (const hit of inner.matchAll(BANK_NAME_RE)) {
+      tokens.push(tokenEntry('bank', hit[0], '', offset + hit.index, hit[0]));
+    }
+  }
+  return tokens.sort((a, b) => a.start - b.start);
+}
+
+/** Next value for a token: pitch +1, next drum/rest, or next bank name. */
+export function nextTokenValue(token) {
+  if (!token) return null;
+  if (token.kind === 'note') return token.value >= 127 ? 0 : token.value + 1;
+  const options = token.kind === 'bank' ? BANK_OPTIONS : BEAT_OPTIONS;
+  const at = options.indexOf(token.token);
+  return options[(at + 1) % options.length];
+}
+
+/** Replace one editable token by index, keeping its style and rhythm suffix. */
+export function setEditableToken(code, index, value) {
+  const text = String(code ?? '');
+  const token = editableTokens(text)[index];
+  if (!token) return text;
+  const replacement = token.kind === 'note'
+    ? replaceMidi(token.token, value) + token.suffix
+    : String(value) + token.suffix;
+  return text.slice(0, token.start) + replacement + text.slice(token.start + token.length);
+}
+
+/** Sample map a bank needs to make sound, or null for the FM-1 808 kit. */
+export function bankSampleSpec(name) {
+  return SAMPLE_BANKS.includes(name) ? DRUM_MACHINES_MAP : null;
 }

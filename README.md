@@ -44,6 +44,12 @@ Use **MIDIWeb Browser** on iPhone/iPad and Chrome on Android.
 5. **Edit code** in the Pattern card and tap **Apply** to hear it without saving. **Save preset** stores your
    own copy (built-in presets stay read-only); saved presets appear as dashed buttons, survive reloads via
    `localStorage`, and can be backed up with **Download JSON** (`fm1-strudel-presets.json`).
+6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes, drum names and `~`
+   rests in all `s()` lines, and each name in `.bank()`. The smart **Select** button relabels itself
+   `Select Note` / `Select Beat` / `Select Bank` and cycles the highlighted token, replaying the pattern;
+   **Restore** puts back the value the preset loaded with. Beat options are the FM-1 808 names plus `~`;
+   bank options are `FM1_808`, `RolandTR808` and `RolandTR909`, and cycling to a sample bank loads its pack
+   automatically.
 
 `src/strudel/engine.js` builds the REPL from the individual `@strudel/core`, `@strudel/webaudio`,
 `@strudel/transpiler`, `@strudel/mini` and `@strudel/midi` packages. `@strudel/web` is deliberately **not**

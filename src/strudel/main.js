@@ -24,11 +24,13 @@ import { encode, decodeWav } from '../fm1/encode.js';
 import {
   addNote,
   addPattern,
+  bankSampleSpec,
   bumpBpm,
-  patternNotes,
+  editableTokens,
+  nextTokenValue,
   readBpm,
   setDensity,
-  setPatternNote,
+  setEditableToken,
   shiftAllNotes,
 } from './quick-edit.js';
 
@@ -48,9 +50,10 @@ let library = null;
 let entries = null;
 let bankDirty = false;
 let bankWritten = false;
-let noteIndex = 0;
-let originalNotes = []; // pitch each note had when the pattern was loaded
+let tokenIndex = 0;
+let originalValues = []; // value each editable token had when the pattern was loaded
 let playT0 = null; // diagnostic: when the last Play/preset switch began
+const TOKEN_LABELS = { note: 'Note', beat: 'Beat', bank: 'Bank' };
 
 const bankStatus = (text) => { $('fm1-bank-status').textContent = text; };
 const bankProgress = (value) => { $('fm1-progress').value = Math.round(value * 100); };
@@ -165,53 +168,68 @@ function refreshQuickEditLabels() {
   $('strudel-bpm').textContent = `${readBpm($('strudel-code').value)} BPM`;
 }
 
-function syncNoteSelection() {
-  const notes = patternNotes($('strudel-code').value);
-  noteIndex = Math.min(noteIndex, Math.max(0, notes.length - 1));
+function syncTokenSelection() {
+  const count = editableTokens($('strudel-code').value).length;
+  tokenIndex = Math.min(tokenIndex, Math.max(0, count - 1));
 }
 
-function renderNotePicker() {
-  syncNoteSelection();
+async function ensureBankSamples(value) {
+  const spec = bankSampleSpec(value);
+  if (!spec) return;
+  $('strudel-samples-state').textContent = 'Loading drum machine banks…';
+  await loadSamples(spec);
+  $('strudel-samples-state').textContent = 'Loaded drum machine banks';
+}
+
+function renderTokenPicker() {
+  syncTokenSelection();
   renderCodeHighlight();
+  const tokens = editableTokens($('strudel-code').value);
+  const token = tokens[tokenIndex];
+  const label = token ? TOKEN_LABELS[token.kind] : null;
+  $('strudel-select-note').textContent = label ? `Select ${label}` : 'Select';
+  $('strudel-restore-note').textContent = label ? `Restore ${label}` : 'Restore';
 }
 
 // The textarea cannot style part of its text, so a mirrored layer behind it
-// paints the selected note while the real, editable textarea stays on top.
+// paints the selected token while the real, editable textarea stays on top.
 function renderCodeHighlight() {
   const code = $('strudel-code').value;
   const layer = $('strudel-code-highlight');
-  const notes = patternNotes(code);
-  const target = notes[Math.min(noteIndex, notes.length - 1)];
+  const tokens = editableTokens(code);
+  const target = tokens[Math.min(tokenIndex, tokens.length - 1)];
   if (!target) {
     layer.textContent = code;
     return;
   }
+  const mark = document.createElement('mark');
+  if (target.kind !== 'note') mark.className = target.kind;
+  mark.textContent = code.slice(target.start, target.start + target.length);
   layer.replaceChildren(
     document.createTextNode(code.slice(0, target.start)),
-    Object.assign(document.createElement('mark'), {
-      textContent: code.slice(target.start, target.start + target.length),
-    }),
+    mark,
     document.createTextNode(code.slice(target.start + target.length)),
   );
 }
 
-async function quickEdit(transform, { playAfter = true } = {}) {
+async function quickEdit(transform, { playAfter = true, beforePlay, message } = {}) {
   const code = $('strudel-code').value;
   const next = transform(code);
   if (next === code) return;
   $('strudel-code').value = next;
   refreshQuickEditLabels();
-  syncNoteSelection();
-  renderNotePicker();
+  syncTokenSelection();
+  renderTokenPicker();
   $('strudel-editor-state').textContent = 'Applied edit.';
   setError('');
   if (!playAfter) {
-    $('strudel-current').textContent = 'Note changed — press Play or Apply to hear it.';
+    $('strudel-current').textContent = message || 'Pattern changed — press Play or Apply to hear it.';
     return;
   }
   setPlaying(true);
-  $('strudel-current').textContent = 'Playing: edited pattern';
+  $('strudel-current').textContent = message || 'Playing: edited pattern';
   try {
+    if (beforePlay) await beforePlay(next);
     await play(next);
   } catch (err) {
     setPlaying(false);
@@ -319,9 +337,9 @@ function showPreset(preset) {
   $('strudel-delete').disabled = !isUserPreset(preset);
   renderPresets();
   refreshQuickEditLabels();
-  originalNotes = patternNotes(preset.code).map((note) => note.midi);
-  syncNoteSelection();
-  renderNotePicker();
+  originalValues = editableTokens(preset.code).map((token) => token.value);
+  syncTokenSelection();
+  renderTokenPicker();
   $('strudel-density').value = '50';
   $('strudel-current').textContent = `Ready: ${preset.label} — press Play.`;
 }
@@ -442,37 +460,48 @@ $('strudel-preset-select').addEventListener('change', (event) => {
 $('strudel-bpm-down').addEventListener('click', () => quickEdit((code) => bumpBpm(code, -5)));
 $('strudel-bpm-up').addEventListener('click', () => quickEdit((code) => bumpBpm(code, 5)));
 function moveHighlight(direction) {
-  const notes = patternNotes($('strudel-code').value);
-  if (!notes.length) return;
-  noteIndex = (noteIndex + direction + notes.length) % notes.length;
-  renderNotePicker();
+  const tokens = editableTokens($('strudel-code').value);
+  if (!tokens.length) return;
+  tokenIndex = (tokenIndex + direction + tokens.length) % tokens.length;
+  renderTokenPicker();
 }
 
 $('strudel-note-prev').addEventListener('click', () => moveHighlight(-1));
 $('strudel-note-next').addEventListener('click', () => moveHighlight(1));
 
-// Each tap writes the next pitch into the highlighted note in the code box.
-$('strudel-select-note').addEventListener('click', () => {
-  const notes = patternNotes($('strudel-code').value);
-  if (!notes.length) return;
-  const index = Math.min(noteIndex, notes.length - 1);
-  const nextMidi = notes[index].midi >= 127 ? 0 : notes[index].midi + 1;
-  quickEdit((code) => setPatternNote(code, index, nextMidi), { playAfter: false });
+// One smart button: its label and cycle follow the highlighted token's kind.
+$('strudel-select-note').addEventListener('click', async () => {
+  const tokens = editableTokens($('strudel-code').value);
+  if (!tokens.length) return;
+  const index = Math.min(tokenIndex, tokens.length - 1);
+  const token = tokens[index];
+  const next = nextTokenValue(token);
+  const message = `Playing: ${TOKEN_LABELS[token.kind]} changed`;
+  await quickEdit((code) => setEditableToken(code, index, next), {
+    beforePlay: () => ensureBankSamples(next),
+    message,
+  });
 });
 
-$('strudel-restore-note').addEventListener('click', () => {
-  const notes = patternNotes($('strudel-code').value);
-  const index = Math.min(noteIndex, notes.length - 1);
-  const original = originalNotes[index];
-  if (original === undefined || notes[index]?.midi === original) return;
-  quickEdit((code) => setPatternNote(code, index, original), { playAfter: false });
+$('strudel-restore-note').addEventListener('click', async () => {
+  const tokens = editableTokens($('strudel-code').value);
+  const index = Math.min(tokenIndex, tokens.length - 1);
+  const token = tokens[index];
+  const original = originalValues[index];
+  if (!token || original === undefined || token.value === original) return;
+  const message = `Playing: ${TOKEN_LABELS[token.kind]} restored`;
+
+  await quickEdit((code) => setEditableToken(code, index, original), {
+    beforePlay: () => ensureBankSamples(original),
+    message,
+  });
 });
 
 $('strudel-code').addEventListener('input', () => {
-  // A hand edit becomes the new baseline that Restore Note returns to.
-  originalNotes = patternNotes($('strudel-code').value).map((note) => note.midi);
-  syncNoteSelection();
-  renderNotePicker();
+  // A hand edit becomes the new baseline that Restore returns to.
+  originalValues = editableTokens($('strudel-code').value).map((token) => token.value);
+  syncTokenSelection();
+  renderTokenPicker();
   refreshQuickEditLabels();
 });
 $('strudel-code').addEventListener('scroll', () => {
