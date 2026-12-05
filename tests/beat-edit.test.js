@@ -5,12 +5,21 @@ import {
   BANK_OPTIONS,
   BEAT_OPTIONS,
   bankSampleSpec,
+  displayBankName,
   editableTokens,
   nextTokenValue,
   setEditableToken,
 } from '../src/strudel/quick-edit.js';
 
 const beats = '$: s("bd*4,[~ sd]*2,hh*8,oh*2").bank("FM1_808")';
+
+test('the FM-1 bank is labelled TRK1 but stays FM1_808 in code', () => {
+  assert.equal(displayBankName('FM1_808'), 'FM1_TRK1');
+  assert.equal(displayBankName('RolandTR808'), 'RolandTR808');
+  assert.ok(BANK_OPTIONS.includes('FM1_808'));
+  assert.equal(nextTokenValue(editableTokens(beats).at(-1)), 'RolandTR808');
+  assert.match(setEditableToken(beats, 5, 'FM1_808'), /\.bank\("FM1_808"\)/);
+});
 
 test('editableTokens lists drum names, rests and the bank in code order', () => {
   const tokens = editableTokens(beats);

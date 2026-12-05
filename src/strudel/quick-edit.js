@@ -23,6 +23,10 @@ const DRUM_NAMES = new Set([...Object.keys(FM1808_NOTES), ...BEAT_OPTIONS]);
 const SAMPLE_BANKS = ['RolandTR808', 'RolandTR909'];
 export const BANK_OPTIONS = Object.freeze([FM808_BANK, ...SAMPLE_BANKS]);
 
+// The reserved bank is labelled TRK1 in the UI because it plays whatever
+// engine is on FM-1 track 1. The code token stays FM808_BANK — no engine changes.
+export const displayBankName = (name) => (name === FM808_BANK ? 'FM1_TRK1' : name);
+
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 function firstPattern(code) {

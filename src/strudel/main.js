@@ -29,6 +29,7 @@ import {
   addPattern,
   bankSampleSpec,
   bumpBpm,
+  displayBankName,
   editableTokens,
   nextTokenValue,
   readBpm,
@@ -513,7 +514,8 @@ $('strudel-select-note').addEventListener('click', async () => {
   const index = Math.min(tokenIndex, tokens.length - 1);
   const token = tokens[index];
   const next = nextTokenValue(token);
-  const message = `Playing: ${TOKEN_LABELS[token.kind]} changed`;
+  const detail = token.kind === 'bank' ? ` to ${displayBankName(next)}` : '';
+  const message = `Playing: ${TOKEN_LABELS[token.kind]} changed${detail}`;
   await quickEdit((code) => setEditableToken(code, index, next), {
     beforePlay: () => ensureBankSamples(next),
     message,
@@ -526,7 +528,8 @@ $('strudel-restore-note').addEventListener('click', async () => {
   const token = tokens[index];
   const original = originalValues[index];
   if (!token || original === undefined || token.value === original) return;
-  const message = `Playing: ${TOKEN_LABELS[token.kind]} restored`;
+  const detail = token.kind === 'bank' ? ` to ${displayBankName(original)}` : '';
+  const message = `Playing: ${TOKEN_LABELS[token.kind]} restored${detail}`;
 
   await quickEdit((code) => setEditableToken(code, index, original), {
     beforePlay: () => ensureBankSamples(original),
@@ -833,6 +836,30 @@ window.addEventListener('pagehide', cleanup);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') cleanup();
 });
+
+// --- Tab navigation ---------------------------------------------------------
+const tabButtons = [...document.querySelectorAll('#strudel-tabs .tab')];
+function showTab(name) {
+  for (const button of tabButtons) {
+    const active = button.dataset.tab === name;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+    $(`panel-${button.dataset.tab}`).hidden = !active;
+  }
+}
+for (const button of tabButtons) {
+  button.addEventListener('click', () => showTab(button.dataset.tab));
+}
+$('strudel-tabs').addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+  const at = tabButtons.indexOf(document.activeElement);
+  if (at < 0) return;
+  event.preventDefault();
+  const next = (at + (event.key === 'ArrowRight' ? 1 : -1) + tabButtons.length) % tabButtons.length;
+  tabButtons[next].focus();
+  showTab(tabButtons[next].dataset.tab);
+});
+showTab('connect');
 
 showPreset(presets[index]);
 renderOutputs();

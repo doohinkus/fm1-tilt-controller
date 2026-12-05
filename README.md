@@ -35,21 +35,25 @@ npm run dev:strudel
 On a phone, serve it over HTTPS (or tunnel localhost) — Web MIDI and motion sensors need a secure context.
 Use **MIDIWeb Browser** on iPhone/iPad and Chrome on Android.
 
+Tabs: **Connect** (MIDI setup and tests), **Play** (Patterns and Presets), **Update Samples** (phone-audio
+samples and the FM-1 sample bank), **Misc** (tilt controls and MIDI monitor). The connection pill and the
+Play/Stop bar stay visible on every tab.
+
 1. **Connect MIDI** — this requests Web MIDI inside a tap, so Strudel's later `enable()` is already allowed.
 2. Pick the FM-1 output (`FM1 Community_BLE Bluetooth` for BLE, or `Felucca` for USB) and the channel used by presets that omit `.midichan()`, then **Play**. The app prefers the BLE port automatically when both are listed.
 3. Preset buttons, Prev/Next and **Enable Tilt** all call Strudel's `evaluate(code, true)`, which is the same
    live-code swap the Strudel REPL's *update* button performs: the scheduler keeps running across the change.
 4. **Import a pattern** accepts raw Strudel code or the *long* URL from strudel.cc's address bar. Short `#hash`
    share links are database-backed and cannot be decoded locally.
-5. **Edit code** in the Pattern card and tap **Apply** to hear it without saving. **Save preset** stores your
+5. **Edit code** in the Patterns card and tap **Apply** to hear it without saving. **Save preset** stores your
    own copy (built-in presets stay read-only); saved presets appear as dashed buttons, survive reloads via
    `localStorage`, and can be backed up with **Download JSON** (`fm1-strudel-presets.json`).
 6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes, drum names and `~`
    rests in all `s()` lines, and each name in `.bank()`. The smart **Select** button relabels itself
    `Select Note` / `Select Beat` / `Select Bank` and cycles the highlighted token, replaying the pattern;
    **Restore** puts back the value the preset loaded with. Beat options are the FM-1 808 names plus `~`;
-   bank options are `FM1_808`, `RolandTR808` and `RolandTR909`, and cycling to a sample bank loads its pack
-   automatically.
+   bank options are `FM1_TRK1` (display name for the code token `FM1_808`), `RolandTR808` and `RolandTR909`,
+   and cycling to a sample bank loads its pack automatically.
 
 `src/strudel/engine.js` builds the REPL from the individual `@strudel/core`, `@strudel/webaudio`,
 `@strudel/transpiler`, `@strudel/mini` and `@strudel/midi` packages. `@strudel/web` is deliberately **not**
@@ -78,19 +82,20 @@ audio output; use it alongside or instead of a `.midi()` preset depending on whe
 An FM-1 track set to the **808 engine** does not respond to melodic notes like `c4` or `48 52 55 59`.
 It listens for a fixed drum map on its input channel (channel 10 addresses track 8 by default; any track
 set to 808 responds on its own input channel, which the page's **Ch** selector sets). That is why normal
-Strudel note presets are silent with an 808 kit selected.
+Strudel note presets are silent with track 1 set to an 808 engine.
 
-The built-in `808 · ...` presets use Strudel's Sound Bank syntax with one reserved bank name:
+The built-in `TRK1 · ...` presets use Strudel's Sound Bank syntax with one reserved bank name — shown as
+`FM1_TRK1` in the UI, written `FM1_808` in code:
 
 ```
-// Set an FM-1 track to 808, set this page's Ch to that track's input (10 by default).
+// Set FM-1 track 1's engine and this page's Ch to 1.
 $: s("bd sd [~ bd] sd,hh*16").bank("FM1_808")
 ```
 
-`FM1_808` keeps `s()` mini-notation identical to Strudel's own examples — `bd`, `sd`, `hh`, `[~ bd]`,
+The `TRK1` bank keeps `s()` mini-notation identical to Strudel's own examples — `bd`, `sd`, `hh`, `[~ bd]`,
 `hh*16` all work — but sends the mapped MIDI notes to the FM-1 instead of loading samples. No other bank
 name is affected: `.bank("RolandTR808")` and `.bank("<RolandTR808 RolandTR909>")` still play Strudel's
-samples on the phone, which is what the `Samples · 808 ...` presets demonstrate. Those two presets
+samples on the phone, which is what the `Samples · ... (phone)` presets demonstrate. Those two presets
 fetch Strudel's default maps (Dirt-Samples and dough-samples' `tidal-drum-machines.json`) on first
 play, since this engine is built from individual packages and does not inherit the REPL's prebake.
 

@@ -56,9 +56,9 @@ export const PRESETS = [
   },
   {
     id: '808-four',
-    label: '808 · four on the floor',
+    label: 'TRK1 · four on the floor',
     code: [
-      '// FM-1 808 kit: set a track to 808 and this page Ch to it (10 = track 8).',
+      '// FM-1 track 1: set its engine and this page Ch to 1.',
       '// bd=36 sd=38 hh=42 oh=46 — full map in README.',
       'setcps(0.6)',
       '$: s("bd*4,[~ sd]*2,hh*8,oh*2").bank("FM1_808")',
@@ -66,18 +66,18 @@ export const PRESETS = [
   },
   {
     id: '808-boombap',
-    label: '808 · boom bap',
+    label: 'TRK1 · boom bap',
     code: [
-      '// Syncopated kick and snare on the FM-1 808 kit. Ch must match its track.',
+      '// Syncopated kick and snare on FM-1 track 1. Ch must match its track.',
       'setcps(0.5)',
       '$: s("bd ~ ~ bd ~ ~ sd ~ bd ~ ~ ~ sd ~ bd ~,hh*16").bank("FM1_808")',
     ].join('\n'),
   },
   {
     id: '808-trap',
-    label: '808 · trap + tom fill',
+    label: 'TRK1 · trap + tom fill',
     code: [
-      '// Sixteenth hats with a tom fill every other cycle (FM-1 808 kit).',
+      '// Sixteenth hats with a tom fill every other cycle (FM-1 track 1).',
       'setcps(0.45)',
       '$: s("bd*2,[~ sd],hh*16").bank("FM1_808")',
       '$: s("~ ~ ~ ~ ~ ~ ~ ~ lt mt ht sd").bank("FM1_808").slow(2)',
@@ -85,7 +85,7 @@ export const PRESETS = [
   },
   {
     id: 'samples-808',
-    label: 'Samples · 808 default kit',
+    label: 'Samples · default kit (phone)',
     requiresSamples: [DIRT_SAMPLES_MAP],
     code: [
       '// Strudel default samples: sound comes from the phone, not the FM-1.',
@@ -95,11 +95,11 @@ export const PRESETS = [
   },
   {
     id: 'samples-banks',
-    label: 'Samples · 808 bank switch',
+    label: 'Samples · bank switch (phone)',
     requiresSamples: [DRUM_MACHINES_MAP],
     code: [
       '// Sound Banks: swap drum machines each cycle (phone audio).',
-      '// .bank("FM1_808") sends the same names to the FM-1 808 kit instead.',
+      '// .bank("FM1_808") sends the same names to FM-1 track 1 instead.',
       'setcps(0.5)',
       '$: s("bd sd [~ bd] sd,hh*16").bank("<RolandTR808 RolandTR909>")',
     ].join('\n'),

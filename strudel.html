@@ -9,144 +9,127 @@
 </head>
 <body>
   <header class="app-header">
-    <h1>FM1 Strudel</h1>
-    <span id="strudel-conn-pill" class="pill">○ Not connected</span>
+    <div class="header-row">
+      <h1>FM1 Strudel</h1>
+      <span id="strudel-conn-pill" class="pill">○ Not connected</span>
+    </div>
+    <nav id="strudel-tabs" class="tabs" role="tablist" aria-label="Sections">
+      <button id="tab-connect" type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-connect" data-tab="connect">Connect</button>
+      <button id="tab-play" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-play" data-tab="play">Play</button>
+      <button id="tab-samples" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-samples" data-tab="samples">Update Samples</button>
+      <button id="tab-misc" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-misc" data-tab="misc">Misc</button>
+    </nav>
   </header>
 
   <main>
-    <section class="card connection-card">
-      <div class="row">
-        <select id="strudel-outputs" aria-label="MIDI output"><option value="">No output</option></select>
-        <label class="ch-label">Ch <input id="strudel-channel" type="number" min="1" max="16" value="1"></label>
-      </div>
-      <div class="row">
-        <button id="strudel-connect" type="button" class="primary">Connect MIDI</button>
-      </div>
-      <p id="strudel-status" class="status" aria-live="polite">Not connected.</p>
-      <p id="strudel-connection-next" class="hint">Tap Connect MIDI to allow Web MIDI.</p>
-      <p id="strudel-midi-state" class="hint">Web MIDI: unknown</p>
-      <details class="help">
-        <summary>Connection help &amp; tests</summary>
-        <p class="hint">On iPhone use MIDIWeb Browser over HTTPS. For BLE: run MidiWrench and connect it to the FM-1 BLE first — the port <b>FM1 Community_BLE Bluetooth</b> then appears here as a Web MIDI output. USB <b>Felucca</b> also works.</p>
-        <p class="hint">For the 808 presets, set an FM-1 track's engine to <b>808</b> and set <b>Ch</b> above to that track's input channel (10 = track 8 by default).</p>
+    <section id="panel-connect" class="tab-panel" role="tabpanel" aria-labelledby="tab-connect">
+      <section class="card connection-card">
         <div class="row">
-          <button id="strudel-test-note" type="button" disabled>Test note</button>
-          <button id="strudel-test-all" type="button" disabled>Test all channels</button>
+          <select id="strudel-outputs" aria-label="MIDI output"><option value="">No output</option></select>
+          <label class="ch-label">Ch <input id="strudel-channel" type="number" min="1" max="16" value="1"></label>
         </div>
-        <p class="hint">Test all channels sounds a short note on ch 1–16 in turn — listen for which one the FM-1 answers.</p>
-      </details>
-    </section>
-
-    <section class="card pattern-card">
-      <div class="row">
-        <select id="strudel-preset-select" aria-label="Preset"><option value="">Workshop</option></select>
-      </div>
-      <div class="row tempo-row">
-        <button id="strudel-bpm-down" type="button" class="step" aria-label="Slower">−</button>
-        <span id="strudel-bpm" class="tempo">120 BPM</span>
-        <button id="strudel-bpm-up" type="button" class="step" aria-label="Faster">+</button>
-      </div>
-
-      <p class="field-label">Pattern code</p>
-      <div class="code-editor">
-        <pre id="strudel-code-highlight" class="code-highlight" aria-hidden="true"></pre>
-        <textarea id="strudel-code" rows="4" spellcheck="false" placeholder="Strudel code"></textarea>
-      </div>
-      <div class="row">
-        <button id="strudel-edit-toggle" type="button" class="secondary">Edit code</button>
-        <button id="strudel-apply" type="button" class="primary">Apply</button>
-      </div>
-      <p id="strudel-editor-state" class="hint"></p>
-
-      <div class="quick-edits">
-        <p class="field-label">Quick edits</p>
-        <div class="note-picker">
-          <p class="field-label">Notes &amp; beats</p>
-          <div class="note-picker-row">
-            <button id="strudel-note-prev" type="button" class="step" aria-label="Highlight previous item">‹</button>
-            <button id="strudel-select-note" type="button" class="secondary">Select</button>
-            <button id="strudel-note-next" type="button" class="step" aria-label="Highlight next item">›</button>
+        <div class="row">
+          <button id="strudel-connect" type="button" class="primary">Connect MIDI</button>
+        </div>
+        <p id="strudel-status" class="status" aria-live="polite">Not connected.</p>
+        <p id="strudel-connection-next" class="hint">Tap Connect MIDI to allow Web MIDI.</p>
+        <p id="strudel-midi-state" class="hint">Web MIDI: unknown</p>
+        <details class="help">
+          <summary>Connection help &amp; tests</summary>
+          <p class="hint">On iPhone use MIDIWeb Browser over HTTPS. For BLE: run MidiWrench and connect it to the FM-1 BLE first — the port <b>FM1 Community_BLE Bluetooth</b> then appears here as a Web MIDI output. USB <b>Felucca</b> also works.</p>
+          <p class="hint">For the TRK1 presets, set FM-1 track 1's engine and set <b>Ch</b> above to 1.</p>
+          <div class="row">
+            <button id="strudel-test-note" type="button" disabled>Test note</button>
+            <button id="strudel-test-all" type="button" disabled>Test all channels</button>
           </div>
-          <div class="row picker-actions">
-            <button id="strudel-restore-note" type="button" class="secondary">Restore</button>
+          <p class="hint">Test all channels sounds a short note on ch 1–16 in turn — listen for which one the FM-1 answers.</p>
+        </details>
+      </section>
+    </section>
+
+    <section id="panel-play" class="tab-panel" role="tabpanel" aria-labelledby="tab-play" hidden>
+      <details class="card tool" open>
+        <summary>Patterns</summary>
+        <div class="row">
+          <select id="strudel-preset-select" aria-label="Preset"><option value="">Workshop</option></select>
+        </div>
+        <div class="row tempo-row">
+          <button id="strudel-bpm-down" type="button" class="step" aria-label="Slower">−</button>
+          <span id="strudel-bpm" class="tempo">120 BPM</span>
+          <button id="strudel-bpm-up" type="button" class="step" aria-label="Faster">+</button>
+        </div>
+
+        <p class="field-label">Pattern code</p>
+        <div class="code-editor">
+          <pre id="strudel-code-highlight" class="code-highlight" aria-hidden="true"></pre>
+          <textarea id="strudel-code" rows="4" spellcheck="false" placeholder="Strudel code"></textarea>
+        </div>
+        <div class="row">
+          <button id="strudel-edit-toggle" type="button" class="secondary">Edit code</button>
+          <button id="strudel-apply" type="button" class="primary">Apply</button>
+        </div>
+        <p id="strudel-editor-state" class="hint"></p>
+
+        <div class="quick-edits">
+          <p class="field-label">Quick edits</p>
+          <div class="note-picker">
+            <p class="field-label">Notes &amp; beats</p>
+            <div class="note-picker-row">
+              <button id="strudel-note-prev" type="button" class="step" aria-label="Highlight previous item">‹</button>
+              <button id="strudel-select-note" type="button" class="secondary">Select</button>
+              <button id="strudel-note-next" type="button" class="step" aria-label="Highlight next item">›</button>
+            </div>
+            <div class="row picker-actions">
+              <button id="strudel-restore-note" type="button" class="secondary">Restore</button>
+            </div>
           </div>
-        </div>
-        <div class="row quick-row">
-          <span class="quick-group">
-            <span class="quick-label">Octave</span>
-            <button id="strudel-oct-down" type="button" class="step" aria-label="Octave down">−</button>
-            <button id="strudel-oct-up" type="button" class="step" aria-label="Octave up">+</button>
-          </span>
-        </div>
-        <label class="range-row">
-          <span>Rhythm</span>
-          <small>sparser</small>
-          <input id="strudel-density" type="range" min="0" max="100" value="50">
-          <small>fuller</small>
-        </label>
-        <div class="row">
-          <button id="strudel-add-note" type="button" class="secondary">+ Add note</button>
-          <button id="strudel-add-pattern" type="button" class="secondary">+ Add pattern</button>
-        </div>
-      </div>
-
-      <p id="strudel-current" class="status">Ready: Workshop — press Play.</p>
-      <p id="strudel-error" class="error" aria-live="polite"></p>
-    </section>
-
-    <div class="playbar" role="group" aria-label="Playback">
-      <button id="strudel-prev" type="button">◀ Prev</button>
-      <button id="strudel-play" type="button" class="play">▶ PLAY</button>
-      <button id="strudel-stop" type="button">■ Stop</button>
-      <button id="strudel-next" type="button">Next ▶</button>
-    </div>
-
-    <section class="card presets-card">
-      <h2>Presets</h2>
-      <div id="strudel-presets" class="presets"></div>
-      <div class="row">
-        <input id="strudel-preset-name" type="text" placeholder="Preset name">
-        <button id="strudel-save" type="button">Save copy</button>
-      </div>
-      <div class="row">
-        <button id="strudel-import-toggle" type="button" class="secondary">Import</button>
-        <button id="strudel-delete" type="button" class="secondary">Delete preset</button>
-        <button id="strudel-download" type="button" class="secondary">Download JSON</button>
-      </div>
-      <div id="strudel-import-box" hidden>
-        <textarea id="strudel-share" rows="3" placeholder="Paste Strudel code or a long strudel.cc URL"></textarea>
-        <button id="strudel-import" type="button">Load as preset</button>
-      </div>
-    </section>
-
-    <section class="card more-tools">
-      <h2>More tools</h2>
-
-      <details class="tool">
-        <summary>Tilt controls</summary>
-        <div class="row">
-          <button id="strudel-tilt-enable" type="button">Enable Tilt</button>
-          <button id="strudel-tilt-calibrate" type="button" disabled>Calibrate</button>
-          <button id="strudel-tilt-disable" type="button" disabled>Disable</button>
-        </div>
-        <div class="row">
-          <label>Trigger on
-            <select id="strudel-trigger">
-              <option value="shake">Shake</option>
-              <option value="threshold">Tilt threshold</option>
-              <option value="both">Shake or tilt</option>
-            </select>
+          <div class="row quick-row">
+            <span class="quick-group">
+              <span class="quick-label">Octave</span>
+              <button id="strudel-oct-down" type="button" class="step" aria-label="Octave down">−</button>
+              <button id="strudel-oct-up" type="button" class="step" aria-label="Octave up">+</button>
+            </span>
+          </div>
+          <label class="range-row">
+            <span>Rhythm</span>
+            <small>sparser</small>
+            <input id="strudel-density" type="range" min="0" max="100" value="50">
+            <small>fuller</small>
           </label>
-          <label>Threshold ±<input id="strudel-threshold" type="number" min="10" max="80" value="30">°</label>
+          <div class="row">
+            <button id="strudel-add-note" type="button" class="secondary">+ Add note</button>
+            <button id="strudel-add-pattern" type="button" class="secondary">+ Add pattern</button>
+          </div>
         </div>
-        <p id="strudel-tilt-state" class="status" aria-live="polite">Tilt off.</p>
-        <p class="hint">Each trigger advances to the next preset. Shake uses devicemotion; tilt uses calibrated orientation.</p>
+
+        <p id="strudel-current" class="status">Ready: Workshop — press Play.</p>
+        <p id="strudel-error" class="error" aria-live="polite"></p>
       </details>
 
-      <details class="tool">
+      <details class="card tool">
+        <summary>Presets</summary>
+        <div id="strudel-presets" class="presets"></div>
+        <div class="row">
+          <input id="strudel-preset-name" type="text" placeholder="Preset name">
+          <button id="strudel-save" type="button">Save copy</button>
+        </div>
+        <div class="row">
+          <button id="strudel-import-toggle" type="button" class="secondary">Import</button>
+          <button id="strudel-delete" type="button" class="secondary">Delete preset</button>
+          <button id="strudel-download" type="button" class="secondary">Download JSON</button>
+        </div>
+        <div id="strudel-import-box" hidden>
+          <textarea id="strudel-share" rows="3" placeholder="Paste Strudel code or a long strudel.cc URL"></textarea>
+          <button id="strudel-import" type="button">Load as preset</button>
+        </div>
+      </details>
+    </section>
+
+    <section id="panel-samples" class="tab-panel" role="tabpanel" aria-labelledby="tab-samples" hidden>
+      <details class="card tool">
         <summary>Phone-audio samples</summary>
         <p class="hint">Accepts <code>github:user/repo</code>, a <code>strudel.json</code> URL, or <code>shabda:...</code>. Audio files load lazily on first play. The casio + jazz preset loads Dirt-Samples automatically.</p>
-        <p class="hint">Sound Banks work here too: <code>s("bd sd,hh*16").bank("RolandTR808")</code> plays on the phone. <code>.bank("FM1_808")</code> sends the same drum names to the FM-1's 808 kit over MIDI instead — no sample download.</p>
+        <p class="hint">Sound Banks work here too: <code>s("bd sd,hh*16").bank("RolandTR808")</code> plays on the phone. The TRK1 bank — written <code>.bank("FM1_808")</code> in code — sends the same drum names to FM-1 track 1 over MIDI instead — no sample download.</p>
         <div class="row">
           <input id="strudel-sample-spec" type="text" placeholder="github:tidalcycles/Dirt-Samples">
           <button id="strudel-sample-load" type="button">Load samples</button>
@@ -158,7 +141,7 @@
         <p id="strudel-samples-state" class="status" aria-live="polite">No sample pack loaded.</p>
       </details>
 
-      <details class="tool">
+      <details class="card tool">
         <summary>FM-1 sample bank</summary>
         <p class="hint">Reads and writes the 8-slot sampler bank over the BLE Web MIDI port. MidiWrench must stay connected.</p>
         <div class="row">
@@ -198,8 +181,31 @@
         <button id="fm1-load-slot" type="button" disabled>Encode into slot (not written yet)</button>
         <p id="fm1-slots" class="hint"></p>
       </details>
+    </section>
 
-      <details class="tool">
+    <section id="panel-misc" class="tab-panel" role="tabpanel" aria-labelledby="tab-misc" hidden>
+      <details class="card tool">
+        <summary>Tilt controls</summary>
+        <div class="row">
+          <button id="strudel-tilt-enable" type="button">Enable Tilt</button>
+          <button id="strudel-tilt-calibrate" type="button" disabled>Calibrate</button>
+          <button id="strudel-tilt-disable" type="button" disabled>Disable</button>
+        </div>
+        <div class="row">
+          <label>Trigger on
+            <select id="strudel-trigger">
+              <option value="shake">Shake</option>
+              <option value="threshold">Tilt threshold</option>
+              <option value="both">Shake or tilt</option>
+            </select>
+          </label>
+          <label>Threshold ±<input id="strudel-threshold" type="number" min="10" max="80" value="30">°</label>
+        </div>
+        <p id="strudel-tilt-state" class="status" aria-live="polite">Tilt off.</p>
+        <p class="hint">Each trigger advances to the next preset. Shake uses devicemotion; tilt uses calibrated orientation.</p>
+      </details>
+
+      <details class="card tool">
         <summary>MIDI monitor</summary>
         <p class="hint">Outgoing bytes from Strudel and Test note. Copy puts the whole history on the clipboard.</p>
         <ol id="strudel-monitor" class="monitor" aria-live="polite">
@@ -212,6 +218,13 @@
       </details>
     </section>
   </main>
+
+  <div class="playbar" role="group" aria-label="Playback">
+    <button id="strudel-prev" type="button">◀ Prev</button>
+    <button id="strudel-play" type="button" class="play">▶ PLAY</button>
+    <button id="strudel-stop" type="button">■ Stop</button>
+    <button id="strudel-next" type="button">Next ▶</button>
+  </div>
 
   <script src="./fm1/WebUpdate.js"></script>
   <script src="./fm1/simulator.js"></script>

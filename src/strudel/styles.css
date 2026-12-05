@@ -11,11 +11,21 @@ body {
 }
 .app-header {
   position: sticky; top: env(safe-area-inset-top); z-index: 20;
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; margin: 0 -12px 2px; padding: 10px 16px;
+  margin: 0 -12px 2px; padding: 10px 16px;
   background: rgba(16, 17, 20, .94); backdrop-filter: blur(8px);
   border-bottom: 1px solid #2c3038;
 }
+.header-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tabs { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button {
+  flex: 0 0 auto; min-height: 36px; padding: 6px 12px; font-size: .82rem;
+  color: #9aa3b2; background: transparent; border-color: transparent;
+}
+.tabs button.active { background: #2f6f4f; border-color: #4fae7a; color: #fff; font-weight: 600; }
+.tab-panel { display: grid; gap: 12px; align-content: start; }
+.tab-panel[hidden] { display: none; }
+.tab-panel details.card > summary { margin-top: -4px; }
 h1 { font-size: 1.15rem; margin: 0; }
 .pill {
   font-size: .78rem; padding: 6px 10px; border-radius: 999px;
@@ -123,7 +133,6 @@ button.step { min-width: 44px; padding: 8px; font-size: 1.1rem; }
   color: #fff; font-weight: 700; font-size: .95rem;
 }
 .playbar button.play.playing { background: #4fae7a; border-color: #8fd3a0; color: #08150d; }
-.more-tools details.tool { border-top: 1px solid #2c3038; padding: 8px 0 2px; }
 summary {
   cursor: pointer; color: #c7cdd8; font-size: .9rem; font-weight: 600;
   padding: 6px 0; min-height: 44px; display: flex; align-items: center;
