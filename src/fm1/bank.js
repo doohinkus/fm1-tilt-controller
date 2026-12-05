@@ -31,7 +31,32 @@ export function downloadBank(entries, filename = 'FM1-samples.fm1s') {
 }
 
 const HTTP_URL = /^https?:\/\//i;
+const GITHUB_RAW = /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/raw\/(.+)$/i;
 const excerpt = (text) => String(text ?? '').replace(/\s+/g, ' ').slice(0, 80);
+
+/**
+ * GitHub's "Raw" button gives a github.com/.../raw/<ref>/<path> link. Its 302
+ * redirect has no CORS header, so a browser fetch from the app fails — Safari
+ * reports only "Load failed". Rewrite it to the direct raw.githubusercontent.com
+ * form, which serves the same file with Access-Control-Allow-Origin: *.
+ */
+export function normalizeWavUrl(url) {
+  const text = String(url ?? '').trim();
+  const match = GITHUB_RAW.exec(text);
+  return match ? `https://raw.githubusercontent.com/${match[1]}/${match[2]}/${match[3]}` : text;
+}
+
+/** WebKit hides fetch failures behind "Load failed"; name the URL and likely cause. */
+export function describeWavFetchError(err, url) {
+  const reason = err?.message || String(err || 'unknown error');
+  const detail = /load failed|failed to fetch/i.test(reason)
+    ? 'network or CORS failure (Safari reports "Load failed")'
+    : reason;
+  const hint = /github\.com\//i.test(String(url))
+    ? 'Use a direct raw.githubusercontent.com URL instead: github.com/.../raw/... redirects are blocked by CORS.'
+    : 'Check the URL is https and reachable from this device.';
+  return `Could not download ${url}: ${detail}. ${hint}`;
+}
 
 /**
  * Fetch a Strudel strudel.json map and return the file paths for one sound name.
@@ -90,7 +115,7 @@ export async function soundUrls(mapUrl, name) {
       throw Error(`Sound "${key}" has an invalid WAV entry: ${String(path)}`);
     }
     try {
-      return new URL(path, base).href;
+      return normalizeWavUrl(new URL(path, base).href);
     } catch (err) {
       throw Error(`Invalid WAV path "${path}" for sound "${key}": ${err.message}`);
     }

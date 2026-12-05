@@ -190,6 +190,11 @@
           <label>Start <input id="fm1-start" type="number" min="0" step="0.01" value="0"></label>
           <label>End <input id="fm1-end" type="number" min="0" step="0.01" value="0"></label>
         </div>
+        <div class="row">
+          <label><input id="fm1-reverse" type="checkbox"> Reverse</label>
+          <label>Speed <input id="fm1-speed" type="number" min="0.25" max="4" step="0.05" value="1"></label>
+        </div>
+        <p id="fm1-transform-info" class="hint">Tape transforms are baked in at encode time: 0.5 = half speed, 2 = double. Pitch changes with speed.</p>
         <button id="fm1-load-slot" type="button" disabled>Encode into slot (not written yet)</button>
         <p id="fm1-slots" class="hint"></p>
       </details>

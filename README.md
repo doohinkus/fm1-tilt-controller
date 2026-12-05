@@ -120,11 +120,21 @@ bank over the BLE Web MIDI port (SysEx works there — verified end to end on th
    **Encode into slot** button stays disabled until a bank has been read in this page session — a reload
    resets that state, so read again.
 3. Paste a `strudel.json` URL and a sound name (e.g. `casio`), press **Find WAVs**, pick a file — or paste a raw
-   WAV URL — set slot, name and trim range, then **Encode into slot**. Nothing is written yet. On iOS,
-   **Find WAVs** can report `Lookup failed: The string did not match the expected pattern.` if the map URL
-   is malformed (missing `https://`, stray quotes/backticks, whitespace); paste the raw WAV URL instead.
+   WAV URL — set slot, name and trim range, choose **Reverse** and **Speed** if wanted, then **Encode into slot**.
+   Nothing is written yet. GitHub's **Raw** button gives a `github.com/.../raw/...` link; its redirect has no CORS
+   header, so it is rewritten to `raw.githubusercontent.com/...` before downloading. On iOS, **Find WAVs** can
+   report `Lookup failed: The string did not match the expected pattern.` if the map URL is malformed (missing
+   `https://`, stray quotes/backticks, whitespace); paste the raw WAV URL instead.
 4. **Write to FM-1** sends the full bank and reads it back before reporting success. Keep both devices powered
    and MidiWrench connected throughout. You can stage several slots with repeated encodes and write once.
+
+**Tape transforms (Reverse / Speed).** **Reverse** plays the sample backwards. **Speed** accepts 0.25–4
+(default 1): `0.5` is half speed, `2` is double. Both are applied when you press **Encode into slot**; the hint
+under the fields shows the active settings and the free time in the target slot, and the exact duration is
+checked before encoding. Speed changes pitch with speed, like tape — there is no pitch-independent time
+stretch. The bank stores fixed 32 kHz mono PCM with no per-slot rate or direction, so these are offline
+transforms: re-encode and re-write to change them. Strong speed-ups can alias because resampling is linear.
+There is no live/realtime reverse or speed control over MIDI — that would need firmware support.
 
 One slot holds one sample. To hear a written sample, set a track on the FM-1 to **SAMPLER** (track 8 listens
 on **channel 10** by default) and send that slot's pad note. The community-firmware pad map is:

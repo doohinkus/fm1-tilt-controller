@@ -19,8 +19,11 @@ import {
   downloadBank,
   soundUrls,
   wavFilename,
+  normalizeWavUrl,
+  describeWavFetchError,
 } from '../fm1/bank.js';
 import { encode, decodeWav } from '../fm1/encode.js';
+import { transformPcm } from '../fm1/sample-transform.js';
 import {
   addNote,
   addPattern,
@@ -86,7 +89,40 @@ function bankPhase() {
   return bankWritten ? 'written' : 'loaded';
 }
 
-const wavInput = () => $('fm1-wav-raw').value.trim() || $('fm1-wav-url').value || '';
+const wavInput = () => normalizeWavUrl($('fm1-wav-raw').value.trim() || $('fm1-wav-url').value || '');
+
+const formatSpeed = (value) => String(Number(value.toFixed(2)));
+
+function speedFactor() {
+  const value = Number($('fm1-speed').value);
+  return Number.isFinite(value) && value >= 0.25 && value <= 4 ? value : null;
+}
+
+function transformLabel() {
+  const tags = [];
+  if ($('fm1-reverse').checked) tags.push('reversed');
+  const speed = speedFactor();
+  if (speed !== null && speed !== 1) tags.push(`x${formatSpeed(speed)}`);
+  return tags;
+}
+
+function renderTransformInfo() {
+  const speed = speedFactor();
+  const tags = [];
+  if ($('fm1-reverse').checked) tags.push('reversed');
+  tags.push(speed === null ? 'invalid speed' : `x${formatSpeed(speed)}`);
+  const slot = Number($('fm1-slot').value);
+  let free = '';
+  if (entries) {
+    try {
+      const frames = globalThis.FM1Samples.availableFrames(entries, slot);
+      free = ` · ${(frames / 32000).toFixed(2)}s free in slot ${slot + 1}`;
+    } catch {
+      // Slot selector may not be populated yet; the hint updates on change.
+    }
+  }
+  $('fm1-transform-info').textContent = `${tags.join(' · ')}${free} — exact duration is checked when you encode.`;
+}
 
 function sampleNameFor(url) {
   return wavFilename(url).replace(/\.[^./]+$/, '').replace(/[^\x20-\x7e]/g, '_').slice(0, 15);
@@ -123,6 +159,7 @@ function renderBankUi() {
     .filter(([, reason]) => reason)
     .map(([id, reason]) => `${BANK_BUTTON_LABELS[id]}: ${reason}`);
   $('fm1-bank-why').textContent = disabled.length ? `Disabled — ${disabled.join(' · ')}` : '';
+  renderTransformInfo();
 }
 
 const setError = (text) => { $('strudel-error').textContent = text || ''; };
@@ -644,6 +681,9 @@ for (let slot = 0; slot < 8; slot += 1) {
   option.textContent = `Slot ${slot + 1}`;
   $('fm1-slot').append(option);
 }
+for (const id of ['fm1-reverse', 'fm1-speed', 'fm1-slot']) {
+  $(id).addEventListener('change', renderTransformInfo);
+}
 
 $('fm1-read-bank').addEventListener('click', async () => {
   try {
@@ -692,16 +732,30 @@ $('fm1-load-slot').addEventListener('click', async () => {
   if (!entries || !url) return bankStatus('Read the bank and pick a WAV URL first.');
   try {
     const slot = Number($('fm1-slot').value);
+    const speed = speedFactor();
+    if (speed === null) throw Error('Speed must be a number between 0.25 and 4');
     bankStatus('Downloading and decoding WAV…');
-    const buffer = await fetch(url).then((res) => {
+    let buffer;
+    try {
+      const res = await fetch(url);
       if (!res.ok) throw Error(`WAV fetch failed (${res.status})`);
-      return res.arrayBuffer();
-    });
-    const { pcm, frames, duration } = await decodeWav(
+      buffer = await res.arrayBuffer();
+    } catch (err) {
+      throw Error(describeWavFetchError(err, url));
+    }
+    const decoded = await decodeWav(
       buffer, Number($('fm1-start').value) || 0, Number($('fm1-end').value) || null,
     );
+    const { pcm, frames, duration } = transformPcm(decoded.pcm, {
+      reverse: $('fm1-reverse').checked,
+      speed,
+    });
+    const tags = transformLabel();
     const available = globalThis.FM1Samples.availableFrames(entries, slot);
-    if (frames > available) throw Error(`Too long: ${(frames / 32000).toFixed(2)}s, only ${(available / 32000).toFixed(2)}s free`);
+    if (frames > available) {
+      const detail = tags.length ? ` with ${tags.join(', ')}` : '';
+      throw Error(`Too long: ${duration.toFixed(2)}s${detail}, only ${(available / 32000).toFixed(2)}s free — shorten the trim or raise Speed`);
+    }
     bankStatus('Encoding to SEA5…');
     const data = await encode(pcm);
     const name = ($('fm1-sample-name').value || 'SAMPLE').replace(/[^\x20-\x7e]/g, '_').slice(0, 15);
@@ -710,7 +764,8 @@ $('fm1-load-slot').addEventListener('click', async () => {
     bankWritten = false;
     renderSlots();
     renderBankUi();
-    bankStatus(`Slot ${slot + 1} ready (${duration.toFixed(2)}s). Nothing on the FM-1 has changed yet — press Write to FM-1.`);
+    const label = tags.length ? ` (${tags.join(', ')})` : '';
+    bankStatus(`Slot ${slot + 1} ready${label} (${duration.toFixed(2)}s). Nothing on the FM-1 has changed yet — press Write to FM-1.`);
   } catch (err) {
     bankStatus(`Load failed: ${err.message}`);
   }

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { soundUrls, wavFilename } from '../src/fm1/bank.js';
+import {
+  soundUrls,
+  wavFilename,
+  normalizeWavUrl,
+  describeWavFetchError,
+} from '../src/fm1/bank.js';
 
 const MAP_URL = 'https://example.test/samples/strudel.json';
 
@@ -140,6 +145,54 @@ test('an invalid WAV path is reported with the offending path', async () => {
   } finally {
     restore();
   }
+});
+
+test('normalizeWavUrl rewrites GitHub Raw links to direct CORS-enabled URLs', () => {
+  assert.equal(
+    normalizeWavUrl('https://github.com/tidalcycles/Dirt-Samples/raw/refs/heads/master/battles/000_explo1.wav'),
+    'https://raw.githubusercontent.com/tidalcycles/Dirt-Samples/refs/heads/master/battles/000_explo1.wav',
+  );
+  assert.equal(
+    normalizeWavUrl('https://github.com/Artynnn/samples/raw/main/break/sample%20one.wav'),
+    'https://raw.githubusercontent.com/Artynnn/samples/main/break/sample%20one.wav',
+  );
+});
+
+test('normalizeWavUrl leaves direct and unrelated URLs alone', () => {
+  const direct = 'https://raw.githubusercontent.com/tidalcycles/Dirt-Samples/master/casio/high.wav';
+  assert.equal(normalizeWavUrl(direct), direct);
+  assert.equal(normalizeWavUrl(`  ${direct}  `), direct);
+  assert.equal(normalizeWavUrl('https://cdn.example.test/high.wav'), 'https://cdn.example.test/high.wav');
+  assert.equal(normalizeWavUrl(''), '');
+});
+
+test('soundUrls normalizes GitHub Raw entries from a map', async () => {
+  const restore = stubFetch(fakeResponse(JSON.stringify({
+    casio: 'https://github.com/tidalcycles/Dirt-Samples/raw/refs/heads/master/casio/high.wav',
+  })));
+  try {
+    assert.deepEqual(await soundUrls(MAP_URL, 'casio'), [
+      'https://raw.githubusercontent.com/tidalcycles/Dirt-Samples/refs/heads/master/casio/high.wav',
+    ]);
+  } finally {
+    restore();
+  }
+});
+
+test('describeWavFetchError names Safari\'s opaque failure and the GitHub Raw fix', () => {
+  const message = describeWavFetchError(
+    Error('Load failed'),
+    'https://github.com/tidalcycles/Dirt-Samples/raw/refs/heads/master/battles/000_explo1.wav',
+  );
+  assert.ok(message.includes('github.com/tidalcycles/Dirt-Samples/raw/refs/heads/master/battles/000_explo1.wav'));
+  assert.ok(/network or CORS failure/i.test(message));
+  assert.ok(/raw\.githubusercontent\.com/.test(message));
+});
+
+test('describeWavFetchError keeps a specific reason for non-GitHub URLs', () => {
+  const message = describeWavFetchError(Error('WAV fetch failed (404)'), 'https://cdn.example.test/high.wav');
+  assert.ok(message.includes('WAV fetch failed (404)'));
+  assert.ok(/check the URL is https/i.test(message));
 });
 
 test('wavFilename decodes a normal filename', () => {
