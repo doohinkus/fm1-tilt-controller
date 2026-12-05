@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DRUM_MACHINES_MAP } from '../src/strudel/presets.js';
+import { FM1808_NOTES } from '../src/strudel/drum-map.js';
+import { DRUM_MACHINES_MAP, PRESETS } from '../src/strudel/presets.js';
 import {
   BANK_OPTIONS,
   BEAT_OPTIONS,
@@ -56,7 +57,25 @@ test('editableTokens recognises drum aliases and keeps their suffix', () => {
   const token = editableTokens('s("ch:0*2")')[0];
   assert.equal(token.token, 'ch');
   assert.equal(token.suffix, ':0*2');
-  assert.equal(nextTokenValue(token), BEAT_OPTIONS[0]); // alias is not a canonical option
+  assert.equal(nextTokenValue(token), 'sh'); // aliases are part of the cycle now
+});
+
+test('BEAT_OPTIONS includes every FM-1 drum name and wraps through the rest', () => {
+  for (const name of Object.keys(FM1808_NOTES)) {
+    assert.ok(BEAT_OPTIONS.includes(name), `${name} is missing from the beat cycle`);
+  }
+  assert.equal(BEAT_OPTIONS.at(-1), '~');
+  assert.equal(nextTokenValue({ kind: 'beat', token: BEAT_OPTIONS.at(-2), value: BEAT_OPTIONS.at(-2) }), '~');
+});
+
+test('the default kit preset cycles and edits its misc beat', () => {
+  const code = PRESETS.find((preset) => preset.id === 'samples-808').code;
+  const tokens = editableTokens(code);
+  const index = tokens.findIndex((token) => token.token === 'misc');
+  assert.equal(tokens[index].kind, 'beat');
+  assert.equal(nextTokenValue(tokens[index]), '~');
+  assert.equal(setEditableToken(code, index, nextTokenValue(tokens[index])),
+    code.replace('misc', '~'));
 });
 
 test('setEditableToken changes one beat and preserves its rhythm suffix', () => {

@@ -51,7 +51,8 @@ Play/Stop bar stay visible on every tab.
 6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes, drum names and `~`
    rests in all `s()` lines, and each name in `.bank()`. The smart **Select** button relabels itself
    `Select Note` / `Select Beat` / `Select Bank` and cycles the highlighted token, replaying the pattern;
-   **Restore** puts back the value the preset loaded with. Beat options are the FM-1 808 names plus `~`;
+   **Restore** puts back the value the preset loaded with. Beat options are the FM-1 808 names and their
+   aliases (e.g. `misc`, `perc`, `ch`) plus `~`;
    bank options are `FM1_TRK1` (display name for the code token `FM1_808`), `RolandTR808` and `RolandTR909`,
    and cycling to a sample bank loads its pack automatically.
 

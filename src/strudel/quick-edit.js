@@ -14,10 +14,12 @@ const CPS_RE = /\bsetcps\(\s*([0-9]*\.?[0-9]+)\s*\)/;
 const SEMITONES = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const NAMES = ['c', 'cs', 'd', 'ds', 'e', 'f', 'fs', 'g', 'gs', 'a', 'as', 'b'];
 
-// Canonical FM-1 808 sounds (aliases such as ch/rs map to the same note) plus
-// a rest, which is just another option for a drum slot.
+// FM-1 808 sounds, their aliases, and a rest — every name a drum slot can take.
 export const BEAT_OPTIONS = Object.freeze([
-  'bd', 'sd', 'cp', 'rim', 'hh', 'oh', 'lt', 'mt', 'ht', 'cr', 'cb', '~',
+  'bd', 'sd', 'cp', 'rim', 'hh', 'oh', 'lt', 'mt', 'ht', 'cr', 'cb',
+  // Aliases from FM1808_NOTES sit before the rest so cycling a name like misc
+  // steps through the other options instead of jumping back to the first beat.
+  'rs', 'ch', 'sh', 'cy', 'rd', 'fx', 'perc', 'tb', 'misc', '~',
 ]);
 const DRUM_NAMES = new Set([...Object.keys(FM1808_NOTES), ...BEAT_OPTIONS]);
 const SAMPLE_BANKS = ['RolandTR808', 'RolandTR909'];

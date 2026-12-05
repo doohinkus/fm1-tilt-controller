@@ -53,12 +53,6 @@
         <div class="row">
           <select id="strudel-preset-select" aria-label="Preset"><option value="">Workshop</option></select>
         </div>
-        <div class="row tempo-row">
-          <button id="strudel-bpm-down" type="button" class="step" aria-label="Slower">−</button>
-          <span id="strudel-bpm" class="tempo">120 BPM</span>
-          <button id="strudel-bpm-up" type="button" class="step" aria-label="Faster">+</button>
-        </div>
-
         <p class="field-label">Pattern code</p>
         <div class="code-editor">
           <pre id="strudel-code-highlight" class="code-highlight" aria-hidden="true"></pre>
@@ -72,6 +66,12 @@
 
         <div class="quick-edits">
           <p class="field-label">Quick edits</p>
+          <p class="field-label">Tempo</p>
+          <div class="row tempo-row">
+            <button id="strudel-bpm-down" type="button" class="step" aria-label="Slower">−</button>
+            <span id="strudel-bpm" class="tempo">120 BPM</span>
+            <button id="strudel-bpm-up" type="button" class="step" aria-label="Faster">+</button>
+          </div>
           <div class="note-picker">
             <p class="field-label">Notes &amp; beats</p>
             <div class="note-picker-row">
