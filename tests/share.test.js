@@ -39,6 +39,14 @@ test('presets contain playable Strudel code', () => {
   assert.equal(effects.requiresSamples, 'github:tidalcycles/Dirt-Samples');
 });
 
+test('removed starter presets are no longer offered', () => {
+  const ids = PRESETS.map((preset) => preset.id);
+  for (const id of ['workshop', 'pulse', 'rain', 'drift', 'drums']) {
+    assert.ok(!ids.includes(id), `${id} must stay removed`);
+  }
+  assert.equal(PRESETS[0].id, '808-four');
+});
+
 test('808 presets route Strudel drum names to the FM-1 808 kit', () => {
   const kits = PRESETS.filter((preset) => preset.id.startsWith('808-'));
   assert.equal(kits.length, 3);

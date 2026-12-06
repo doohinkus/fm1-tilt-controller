@@ -35,9 +35,9 @@ npm run dev:strudel
 On a phone, serve it over HTTPS (or tunnel localhost) — Web MIDI and motion sensors need a secure context.
 Use **MIDIWeb Browser** on iPhone/iPad and Chrome on Android.
 
-Tabs: **Connect** (MIDI setup and tests), **Play** (Patterns and Presets), **Update Samples** (phone-audio
-samples and the FM-1 sample bank), **Misc** (tilt controls and MIDI monitor). The connection pill and the
-Play/Stop bar stay visible on every tab.
+Tabs: **Connect** (MIDI setup and tests), **Play** (current pattern and Presets), **Edit** (pattern code and
+quick edits), **Update Samples** (phone-audio samples and the FM-1 sample bank), **Misc** (tilt controls and
+MIDI monitor). The connection pill and the Play/Stop bar stay visible on every tab.
 
 1. **Connect MIDI** — this requests Web MIDI inside a tap, so Strudel's later `enable()` is already allowed.
 2. Pick the FM-1 output (`FM1 Community_BLE Bluetooth` for BLE, or `Felucca` for USB) and the channel used by presets that omit `.midichan()`, then **Play**. The app prefers the BLE port automatically when both are listed.
@@ -45,7 +45,7 @@ Play/Stop bar stay visible on every tab.
    live-code swap the Strudel REPL's *update* button performs: the scheduler keeps running across the change.
 4. **Import a pattern** accepts raw Strudel code or the *long* URL from strudel.cc's address bar. Short `#hash`
    share links are database-backed and cannot be decoded locally.
-5. **Edit code** in the Patterns card and tap **Apply** to hear it without saving. **Save preset** stores your
+5. On the **Edit** tab, **Edit code** and tap **Apply** to hear it without saving. **Save preset** stores your
    own copy (built-in presets stay read-only); saved presets appear as dashed buttons, survive reloads via
    `localStorage`, and can be backed up with **Download JSON** (`fm1-strudel-presets.json`).
 6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes, drum names and `~`
@@ -165,8 +165,8 @@ retained; combined with Strudel the app must be AGPL-3.0 when distributed.
 ### M0 verification status
 
 - **Real device, real browser:** in Chrome on the Mac with an FM-1 (`FM-1_926`, port `Felucca`) attached, the
-  first preset — the exact strudel.cc workshop line `note("48 52 55 59").midi()` — sounds. Pattern swaps,
-  the ch10 preset and the CC sweep also run there.
+  strudel.cc workshop line `note("48 52 55 59").midi()` sounds. Pattern swaps, a ch10 drum pattern and the
+  CC sweep also ran there (those early presets have since been removed).
 - Headless Chromium with a stubbed Web MIDI output verifies the bytes: `90 3c 72` (note-on),
   `80 3c 40` (note-off), `99 26 ...` on ch10 and `b0 4a ...` for CC74. Live `evaluate()` swaps presets while
   the scheduler keeps running.

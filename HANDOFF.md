@@ -45,8 +45,8 @@ Don't repeat it. If a page looks stale, use a cache-busting query, e.g. `?v=3`.
 - **Strudel engine** (`src/strudel/engine.js`) built from individual `@strudel/core`, `webaudio`,
   `transpiler`, `mini`, `tonal`, `midi` packages. `@strudel/web` is deliberately unused: it inlines a
   second core with a different clock and made `.midi()` schedule notes in the past.
-- **Presets** (`src/strudel/presets.js`): workshop `note("48 52 55 59").midi()`, pulse, rain, drift with
-  CC74 sweep, drums on ch10, and the `casio`/`jazz` pattern-effects preset (phone audio).
+- **Presets** (`src/strudel/presets.js`): TRK1 four on the floor (default), boom bap, trap + tom fill,
+  the `casio`/`jazz` pattern-effects preset (phone audio) and two phone sample-kit presets.
 - **Samples card**: Strudel `samples()` with GitHub / `strudel.json` / shabda spec loading.
 - **Gyro func switching**: `TiltSource.onEvent` → `evaluate(next preset)` via `src/strudel/main.js`.
 - **Diagnostics**: Test note, Test all channels, MIDI byte monitor, Web MIDI status line.

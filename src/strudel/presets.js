@@ -8,41 +8,13 @@ export const DRUM_MACHINES_MAP = 'https://cdn.jsdelivr.net/gh/felixroos/dough-sa
 
 export const PRESETS = [
   {
-    id: 'workshop',
-    label: 'Workshop · note("48 52 55 59")',
-    code: 'note("48 52 55 59").midi()',
-  },
-  {
-    id: 'pulse',
-    label: 'Pulse · quarter notes',
+    id: '808-four',
+    label: 'TRK1 · four on the floor',
     code: [
-      'setcps(0.75)',
-      '$: note("<c4 e4 g4 b4>").midichan(1).midi()',
-    ].join('\n'),
-  },
-  {
-    id: 'rain',
-    label: 'Rain · sixteenths',
-    code: [
-      'setcps(0.75)',
-      '$: note("c5 [eb5 g5] bb4*2").fast(2).midichan(1).midi()',
-    ].join('\n'),
-  },
-  {
-    id: 'drift',
-    label: 'Drift · filter sweep',
-    code: [
+      '// FM-1 track 1: set its engine and this page Ch to 1.',
+      '// bd=36 sd=38 hh=42 oh=46 — full map in README.',
       'setcps(0.6)',
-      '$: note("<c3 g3 bb3 d4>/2").midichan(1).midi()',
-      '$: ccv(sine.slow(4).segment(16)).ccn(74).midichan(1).midi()',
-    ].join('\n'),
-  },
-  {
-    id: 'drums',
-    label: 'Drums · track 4, ch 10',
-    code: [
-      'setcps(0.75)',
-      '$: note("<36 42 38 42>").midichan(10).midi()',
+      '$: s("bd*4,[~ sd]*2,hh*8,oh*2").bank("FM1_808")',
     ].join('\n'),
   },
   {
@@ -52,16 +24,6 @@ export const PRESETS = [
     code: [
       '$: n("0 1 [4 3] 2 0 2 [~ 3] 4").sound("casio").pan(0)',
       '$: n("0 1 [4 3] 2 0 2 [~ 3] 4").sound("jazz").pan(1).rev()',
-    ].join('\n'),
-  },
-  {
-    id: '808-four',
-    label: 'TRK1 · four on the floor',
-    code: [
-      '// FM-1 track 1: set its engine and this page Ch to 1.',
-      '// bd=36 sd=38 hh=42 oh=46 — full map in README.',
-      'setcps(0.6)',
-      '$: s("bd*4,[~ sd]*2,hh*8,oh*2").bank("FM1_808")',
     ].join('\n'),
   },
   {

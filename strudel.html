@@ -16,6 +16,7 @@
     <nav id="strudel-tabs" class="tabs" role="tablist" aria-label="Sections">
       <button id="tab-connect" type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-connect" data-tab="connect">Connect</button>
       <button id="tab-play" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-play" data-tab="play">Play</button>
+      <button id="tab-edit" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-edit" data-tab="edit">Edit</button>
       <button id="tab-samples" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-samples" data-tab="samples">Update Samples</button>
       <button id="tab-misc" type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-misc" data-tab="misc">Misc</button>
     </nav>
@@ -49,10 +50,29 @@
 
     <section id="panel-play" class="tab-panel" role="tabpanel" aria-labelledby="tab-play" hidden>
       <details class="card tool" open>
-        <summary>Patterns</summary>
+        <summary>Presets</summary>
+        <p id="strudel-current" class="status">Ready: TRK1 · four on the floor — press Play.</p>
+        <p id="strudel-error" class="error" aria-live="polite"></p>
+        <div id="strudel-presets" class="presets"></div>
         <div class="row">
-          <select id="strudel-preset-select" aria-label="Preset"><option value="">Workshop</option></select>
+          <input id="strudel-preset-name" type="text" placeholder="Preset name">
+          <button id="strudel-save" type="button">Save copy</button>
         </div>
+        <div class="row">
+          <button id="strudel-import-toggle" type="button" class="secondary">Import</button>
+          <button id="strudel-delete" type="button" class="secondary">Delete preset</button>
+          <button id="strudel-download" type="button" class="secondary">Download JSON</button>
+        </div>
+        <div id="strudel-import-box" hidden>
+          <textarea id="strudel-share" rows="3" placeholder="Paste Strudel code or a long strudel.cc URL"></textarea>
+          <button id="strudel-import" type="button">Load as preset</button>
+        </div>
+      </details>
+    </section>
+
+    <section id="panel-edit" class="tab-panel" role="tabpanel" aria-labelledby="tab-edit" hidden>
+      <details class="card tool" open>
+        <summary>Edit pattern</summary>
         <p class="field-label">Pattern code</p>
         <div class="code-editor">
           <pre id="strudel-code-highlight" class="code-highlight" aria-hidden="true"></pre>
@@ -100,27 +120,6 @@
             <button id="strudel-add-note" type="button" class="secondary">+ Add note</button>
             <button id="strudel-add-pattern" type="button" class="secondary">+ Add pattern</button>
           </div>
-        </div>
-
-        <p id="strudel-current" class="status">Ready: Workshop — press Play.</p>
-        <p id="strudel-error" class="error" aria-live="polite"></p>
-      </details>
-
-      <details class="card tool">
-        <summary>Presets</summary>
-        <div id="strudel-presets" class="presets"></div>
-        <div class="row">
-          <input id="strudel-preset-name" type="text" placeholder="Preset name">
-          <button id="strudel-save" type="button">Save copy</button>
-        </div>
-        <div class="row">
-          <button id="strudel-import-toggle" type="button" class="secondary">Import</button>
-          <button id="strudel-delete" type="button" class="secondary">Delete preset</button>
-          <button id="strudel-download" type="button" class="secondary">Download JSON</button>
-        </div>
-        <div id="strudel-import-box" hidden>
-          <textarea id="strudel-share" rows="3" placeholder="Paste Strudel code or a long strudel.cc URL"></textarea>
-          <button id="strudel-import" type="button">Load as preset</button>
         </div>
       </details>
     </section>

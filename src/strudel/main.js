@@ -272,6 +272,7 @@ async function quickEdit(transform, { playAfter = true, beforePlay, message } = 
   } catch (err) {
     setPlaying(false);
     $('strudel-current').textContent = 'Edit failed — press Stop.';
+    $('strudel-editor-state').textContent = err.message;
     setError(err.message);
   }
 }
@@ -336,7 +337,7 @@ function applyOutput() {
 function persistPresets() {
   try {
     writeSavedPresets(window.localStorage, presets.filter(isUserPreset));
-    $('strudel-editor-state').textContent = 'Saved in this browser.';
+    $('strudel-current').textContent = 'Saved in this browser.';
     return true;
   } catch (err) {
     setError(`Could not save presets: ${err.message}`);
@@ -346,9 +347,7 @@ function persistPresets() {
 
 function renderPresets() {
   const box = $('strudel-presets');
-  const select = $('strudel-preset-select');
   box.replaceChildren();
-  select.replaceChildren();
   presets.forEach((preset, i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -358,13 +357,7 @@ function renderPresets() {
     button.title = isUserPreset(preset) ? 'Your saved preset' : 'Built-in preset';
     button.addEventListener('click', () => switchTo(i));
     box.append(button);
-
-    const option = document.createElement('option');
-    option.value = String(i);
-    option.textContent = preset.label;
-    select.append(option);
   });
-  select.value = String(index);
 }
 
 function showPreset(preset) {
@@ -491,9 +484,6 @@ $('strudel-copy-monitor').addEventListener('click', async () => {
 });
 $('strudel-prev').addEventListener('click', () => switchTo(index - 1));
 $('strudel-next').addEventListener('click', () => switchTo(index + 1));
-$('strudel-preset-select').addEventListener('change', (event) => {
-  switchTo(Number(event.target.value));
-});
 
 $('strudel-bpm-down').addEventListener('click', () => quickEdit((code) => bumpBpm(code, -5)));
 $('strudel-bpm-up').addEventListener('click', () => quickEdit((code) => bumpBpm(code, 5)));
@@ -589,6 +579,7 @@ $('strudel-apply').addEventListener('click', async () => {
   const code = $('strudel-code').value;
   if (!code.trim()) {
     setError('There is no code to apply.');
+    $('strudel-editor-state').textContent = 'There is no code to apply.';
     return;
   }
   setError('');
@@ -599,6 +590,7 @@ $('strudel-apply').addEventListener('click', async () => {
     $('strudel-current').textContent = 'Playing: edited pattern';
     $('strudel-editor-state').textContent = 'Applied. Save preset to keep it.';
   } catch (err) {
+    $('strudel-editor-state').textContent = err.message;
     setError(err.message);
   }
 });
@@ -617,7 +609,7 @@ $('strudel-save').addEventListener('click', () => {
     }
     showPreset(presets[index]);
     persistPresets();
-    $('strudel-editor-state').textContent = `Saved "${presets[index].label}".`;
+    $('strudel-current').textContent = `Saved "${presets[index].label}".`;
   } catch (err) {
     setError(err.message);
   }
@@ -639,7 +631,7 @@ $('strudel-delete').addEventListener('click', () => {
     $('strudel-current').textContent = 'No pattern loaded.';
     renderPresets();
   }
-  $('strudel-editor-state').textContent = 'Preset deleted.';
+  $('strudel-current').textContent = 'Preset deleted.';
 });
 
 $('strudel-download').addEventListener('click', () => {
@@ -655,7 +647,7 @@ $('strudel-download').addEventListener('click', () => {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    $('strudel-editor-state').textContent = 'Downloaded preset backup.';
+    $('strudel-current').textContent = 'Downloaded preset backup.';
   } catch (err) {
     setError(err.message);
   }
