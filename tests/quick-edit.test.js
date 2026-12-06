@@ -19,13 +19,21 @@ test('readBpm converts setcps and defaults to 120', () => {
   assert.equal(readBpm('note("48")'), 120);
 });
 
-test('bumpBpm rewrites setcps in place and snaps to 5 BPM', () => {
-  assert.equal(bumpBpm('setcps(0.75)\n$: note("c4")', 10), 'setcps(0.83)\n$: note("c4")');
-  assert.equal(bumpBpm('setcps(1)', -5), 'setcps(0.96)');
+test('bumpBpm rewrites setcps in place by one BPM', () => {
+  assert.equal(bumpBpm('setcps(0.75)\n$: note("c4")', 1), 'setcps(0.7583)\n$: note("c4")');
+  assert.equal(bumpBpm('setcps(1)', -1), 'setcps(0.9917)');
 });
 
 test('bumpBpm inserts setcps when the code has none', () => {
-  assert.equal(bumpBpm('note("48 52")', 10), 'setcps(1.08)\nnote("48 52")');
+  assert.equal(bumpBpm('note("48 52")', 1), 'setcps(1.0083)\nnote("48 52")');
+});
+
+test('bumpBpm steps one BPM at a time without drifting', () => {
+  let code = 'setcps(1)';
+  for (let i = 0; i < 10; i += 1) code = bumpBpm(code, 1);
+  assert.equal(readBpm(code), 130);
+  for (let i = 0; i < 10; i += 1) code = bumpBpm(code, -1);
+  assert.equal(readBpm(code), 120);
 });
 
 test('bumpBpm clamps to a sane range', () => {

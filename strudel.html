@@ -11,7 +11,7 @@
   <header class="app-header">
     <div class="header-row">
       <h1>FM1 Strudel</h1>
-      <span id="strudel-conn-pill" class="pill">○ Not connected</span>
+      <span id="strudel-conn-pill" class="pill">Not connected</span>
     </div>
     <nav id="strudel-tabs" class="tabs" role="tablist" aria-label="Sections">
       <button id="tab-connect" type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-connect" data-tab="connect">Connect</button>
@@ -25,6 +25,7 @@
   <main>
     <section id="panel-connect" class="tab-panel" role="tabpanel" aria-labelledby="tab-connect">
       <section class="card connection-card">
+        <p class="section-title">MIDI out</p>
         <div class="row">
           <select id="strudel-outputs" aria-label="MIDI output"><option value="">No output</option></select>
           <label class="ch-label">Ch <input id="strudel-channel" type="number" min="1" max="16" value="1"></label>
@@ -109,7 +110,7 @@
             </span>
           </div>
           <label class="range-row">
-            <span>Rhythm</span>
+            <span>Rhythm <span class="value" id="strudel-density-value">50</span></span>
             <small>sparser</small>
             <input id="strudel-density" type="range" min="0" max="100" value="50">
             <small>fuller</small>
@@ -147,7 +148,7 @@
         </div>
         <div class="write-group">
           <button id="fm1-write-bank" type="button" class="danger" disabled>Write to FM-1</button>
-          <p class="warn">⚠ Replaces all 8 slots. Back up first — a write cannot be undone without a backup.</p>
+          <p class="warn">Warning — replaces all 8 slots. Back up first; a write cannot be undone without a backup.</p>
         </div>
         <progress id="fm1-progress" value="0" max="100" style="width:100%"></progress>
         <p id="fm1-bank-state" class="status" aria-live="polite">State: Disconnected — Connect MIDI with SysEx to begin.</p>
@@ -217,10 +218,10 @@
   </main>
 
   <div class="playbar" role="group" aria-label="Playback">
-    <button id="strudel-prev" type="button">◀ Prev</button>
-    <button id="strudel-play" type="button" class="play">▶ PLAY</button>
-    <button id="strudel-stop" type="button">■ Stop</button>
-    <button id="strudel-next" type="button">Next ▶</button>
+    <button id="strudel-prev" type="button">Prev</button>
+    <button id="strudel-play" type="button" class="play">PLAY</button>
+    <button id="strudel-stop" type="button">Stop</button>
+    <button id="strudel-next" type="button">Next</button>
   </div>
 
   <dialog id="strudel-saved-dialog" class="saved-dialog" aria-labelledby="strudel-saved-title">

@@ -53,6 +53,7 @@ const midi = new MidiOutput();
 const tilt = new TiltSource();
 let index = 0;
 let switching = false;
+let connectionState = 'disconnected'; // disconnected | connecting | connected | error
 let library = null;
 let entries = null;
 let bankDirty = false;
@@ -62,7 +63,15 @@ let originalValues = []; // value each editable token had when the pattern was l
 let playT0 = null; // diagnostic: when the last Play/preset switch began
 const TOKEN_LABELS = { note: 'Note', rest: 'Rest', beat: 'Beat', sound: 'Sound', bank: 'Bank' };
 
-const bankStatus = (text) => { $('fm1-bank-status').textContent = text; };
+const refreshDensityValue = () => { $('strudel-density-value').textContent = $('strudel-density').value; };
+
+const bankStatus = (text) => {
+  const el = $('fm1-bank-status');
+  el.textContent = text;
+  el.classList.toggle('is-loading', /…$/.test(text));
+  el.classList.toggle('is-error', /failed/i.test(text));
+  el.classList.toggle('is-success', /^(Bank read|Backup downloaded|Found |Slot |Bank written)/.test(text));
+};
 const bankProgress = (value) => { $('fm1-progress').value = Math.round(value * 100); };
 
 function renderSlots() {
@@ -166,8 +175,25 @@ function renderBankUi() {
   renderTransformInfo();
 }
 
-const setError = (text) => { $('strudel-error').textContent = text || ''; };
-const setStatus = (text) => { $('strudel-status').textContent = text; };
+const setError = (text) => {
+  const el = $('strudel-error');
+  el.textContent = text || '';
+  el.classList.toggle('is-error', Boolean(text));
+};
+const setStatus = (text, state = '') => {
+  const el = $('strudel-status');
+  el.textContent = text;
+  el.classList.toggle('is-loading', state === 'loading');
+  el.classList.toggle('is-success', state === 'success');
+  el.classList.toggle('is-error', state === 'error');
+};
+const editorState = (text, state = '') => {
+  const el = $('strudel-editor-state');
+  el.textContent = text;
+  el.classList.toggle('is-loading', state === 'loading');
+  el.classList.toggle('is-success', state === 'success');
+  el.classList.toggle('is-error', state === 'error');
+};
 
 function showSavedDialog(label) {
   const dialog = $('strudel-saved-dialog');
@@ -186,11 +212,28 @@ function emptyMonitorItem() {
 function renderConnection() {
   const connected = Boolean(midi.connected);
   const pill = $('strudel-conn-pill');
-  pill.textContent = connected ? '● Connected' : '○ Not connected';
-  pill.classList.toggle('connected', connected);
-  $('strudel-connect').textContent = connected ? 'Reconnect' : 'Connect MIDI';
+  const labels = {
+    connected: 'Connected',
+    connecting: 'Connecting…',
+    error: 'Error',
+    disconnected: 'Not connected',
+  };
+  pill.textContent = labels[connectionState] || labels.disconnected;
+  pill.classList.toggle('connected', connectionState === 'connected');
+  pill.classList.toggle('connecting', connectionState === 'connecting');
+  pill.classList.toggle('error', connectionState === 'error');
+  const connect = $('strudel-connect');
+  connect.textContent = connected ? 'Reconnect' : 'Connect MIDI';
+  connect.disabled = connectionState === 'connecting';
+  connect.classList.toggle('is-loading', connectionState === 'connecting');
+  connect.classList.toggle('is-success', connected && connectionState === 'connected');
+  connect.classList.toggle('is-error', connectionState === 'error');
   let next;
-  if (!midi.supported) {
+  if (connectionState === 'connecting') {
+    next = 'Requesting MIDI access…';
+  } else if (connectionState === 'error') {
+    next = 'Connection failed — check the browser or port, then try again.';
+  } else if (!midi.supported) {
     next = 'Web MIDI is unavailable here. On iPhone, use MIDIWeb Browser over HTTPS.';
   } else if (!midi.access) {
     next = 'Tap Connect MIDI to allow Web MIDI.';
@@ -208,7 +251,9 @@ function renderConnection() {
 function setPlaying(playing) {
   const button = $('strudel-play');
   button.classList.toggle('playing', playing);
-  button.textContent = playing ? '▶ PLAYING' : '▶ PLAY';
+  if (playing) button.classList.remove('is-error');
+  button.textContent = playing ? 'PLAYING' : 'PLAY';
+  document.body.classList.toggle('is-playing', playing);
 }
 
 function refreshQuickEditLabels() {
@@ -259,20 +304,7 @@ function renderCodeHighlight() {
   );
 }
 
-async function quickEdit(transform, { playAfter = true, beforePlay, message } = {}) {
-  const code = $('strudel-code').value;
-  const next = transform(code);
-  if (next === code) return;
-  $('strudel-code').value = next;
-  refreshQuickEditLabels();
-  syncTokenSelection();
-  renderTokenPicker();
-  $('strudel-editor-state').textContent = 'Applied edit.';
-  setError('');
-  if (!playAfter) {
-    $('strudel-current').textContent = message || 'Pattern changed — press Play or Apply to hear it.';
-    return;
-  }
+async function playEditedPattern(next, { beforePlay, message } = {}) {
   setPlaying(true);
   $('strudel-current').textContent = message || 'Playing: edited pattern';
   try {
@@ -281,9 +313,27 @@ async function quickEdit(transform, { playAfter = true, beforePlay, message } = 
   } catch (err) {
     setPlaying(false);
     $('strudel-current').textContent = 'Edit failed — press Stop.';
-    $('strudel-editor-state').textContent = err.message;
+    editorState(err.message, 'error');
     setError(err.message);
   }
+}
+
+async function quickEdit(transform, { playAfter = true, beforePlay, message } = {}) {
+  const code = $('strudel-code').value;
+  const next = transform(code);
+  if (next === code) return;
+  $('strudel-code').value = next;
+  refreshQuickEditLabels();
+  syncTokenSelection();
+  renderTokenPicker();
+  editorState('Applied edit.', 'success');
+  $('strudel-presets').classList.add('is-dirty');
+  setError('');
+  if (!playAfter) {
+    $('strudel-current').textContent = message || 'Pattern changed — press Play or Apply to hear it.';
+    return;
+  }
+  await playEditedPattern(next, { beforePlay, message });
 }
 
 function logMonitor(text) {
@@ -377,11 +427,13 @@ function showPreset(preset) {
     : `${preset.label} (copy)`;
   $('strudel-delete').disabled = !isUserPreset(preset);
   renderPresets();
+  $('strudel-presets').classList.remove('is-dirty');
   refreshQuickEditLabels();
   originalValues = editableTokens(preset.code).map((token) => token.value);
   syncTokenSelection();
   renderTokenPicker();
   $('strudel-density').value = '50';
+  refreshDensityValue();
   $('strudel-current').textContent = `Ready: ${preset.label} — press Play.`;
 }
 
@@ -398,15 +450,22 @@ function loadPreset(next) {
 async function playPattern({ code = $('strudel-code').value, label = 'edited pattern', sampleSpec = null } = {}) {
   if (switching) return false;
   switching = true;
+  const playButton = $('strudel-play');
+  playButton.classList.remove('is-error');
+  playButton.classList.add('is-loading');
   try {
     playT0 = performance.now();
     logMonitor(`PLAY ${label}`);
     setError('');
     if (sampleSpec) {
       const maps = Array.isArray(sampleSpec) ? sampleSpec.join(' + ') : sampleSpec;
-      $('strudel-samples-state').textContent = `Loading ${maps}…`;
+      const samplesState = $('strudel-samples-state');
+      samplesState.textContent = `Loading ${maps}…`;
+      samplesState.classList.add('is-loading');
       await loadSamples(sampleSpec);
-      $('strudel-samples-state').textContent = `Loaded ${maps}`;
+      samplesState.classList.remove('is-loading');
+      samplesState.classList.add('is-success');
+      samplesState.textContent = `Loaded ${maps}`;
     }
     await play(code);
     logMonitor('evaluated');
@@ -415,9 +474,12 @@ async function playPattern({ code = $('strudel-code').value, label = 'edited pat
     $('strudel-current').textContent = `Playing: ${label}`;
     return true;
   } catch (err) {
+    playButton.classList.add('is-error');
+    $('strudel-samples-state').classList.remove('is-loading');
     setError(err.message);
     throw err;
   } finally {
+    playButton.classList.remove('is-loading');
     switching = false;
   }
 }
@@ -432,6 +494,8 @@ async function switchTo(next) {
 }
 
 midi.onChange = () => {
+  if (connectionState === 'connected' && !midi.connected) connectionState = 'disconnected';
+  if (connectionState === 'error' && midi.connected) connectionState = 'connected';
   renderOutputs();
   applyOutput();
   watchOutputs();
@@ -439,24 +503,32 @@ midi.onChange = () => {
   $('strudel-test-all').disabled = !midi.connected;
   renderBankUi();
   renderConnection();
-  setStatus(midi.connected
-    ? `Connected to ${midi.output.name || 'FM-1'}`
-    : midi.access ? 'MIDI access granted; choose an output.' : 'Not connected.');
+  if (connectionState !== 'error' && connectionState !== 'connecting') {
+    setStatus(midi.connected
+      ? `Connected to ${midi.output.name || 'FM-1'}`
+      : midi.access ? 'MIDI access granted; choose an output.' : 'Not connected.');
+  }
 };
 
 $('strudel-connect').addEventListener('click', async () => {
+  connectionState = 'connecting';
+  renderConnection();
+  setStatus('Requesting MIDI access…', 'loading');
   try {
     const outputs = await midi.connect({ sysex: true });
     watchOutputs();
     renderOutputs();
     if (!midi.connected && outputs.length) midi.select(preferredOutputId(outputs));
     applyOutput();
+    connectionState = midi.connected ? 'connected' : 'disconnected';
     renderConnection();
     setStatus(midi.connected
       ? `Connected to ${midi.output.name || 'FM-1'}`
-      : 'MIDI access granted; choose an output.');
+      : 'MIDI access granted; choose an output.', midi.connected ? 'success' : '');
   } catch (err) {
-    setStatus(err.message);
+    connectionState = 'error';
+    renderConnection();
+    setStatus(err.message, 'error');
   }
 });
 $('strudel-outputs').addEventListener('change', (event) => {
@@ -512,8 +584,77 @@ $('strudel-copy-monitor').addEventListener('click', async () => {
 $('strudel-prev').addEventListener('click', () => switchTo(index - 1));
 $('strudel-next').addEventListener('click', () => switchTo(index + 1));
 
-$('strudel-bpm-down').addEventListener('click', () => quickEdit((code) => bumpBpm(code, -5)));
-$('strudel-bpm-up').addEventListener('click', () => quickEdit((code) => bumpBpm(code, 5)));
+// Hold-to-repeat: a tap still runs `step` once as before; after HOLD_DELAY_MS the
+// step repeats, accelerating down to HOLD_MIN_INTERVAL_MS until release. `onHoldEnd`
+// runs once on release so a held edit can replay the final pattern in one go.
+const HOLD_DELAY_MS = 500;
+const HOLD_FIRST_INTERVAL_MS = 150;
+const HOLD_MIN_INTERVAL_MS = 40;
+const HOLD_ACCELERATION = 0.85;
+let activeHold = null;
+
+function bindHoldRepeat(button, step, onHoldEnd) {
+  let timer = null;
+  let interval = HOLD_FIRST_INTERVAL_MS;
+  let repeated = false;
+  let suppressClick = false;
+  let codeAtStart = '';
+
+  const cancel = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (repeated) suppressClick = true; // swallow the click that follows a hold
+    if (activeHold === cancel) activeHold = null;
+  };
+
+  const repeat = () => {
+    repeated = true;
+    step(true);
+    interval = Math.max(HOLD_MIN_INTERVAL_MS, interval * HOLD_ACCELERATION);
+    timer = setTimeout(repeat, interval);
+  };
+
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    activeHold?.();
+    cancel();
+    interval = HOLD_FIRST_INTERVAL_MS;
+    repeated = false;
+    suppressClick = false;
+    codeAtStart = $('strudel-code').value;
+    button.setPointerCapture?.(event.pointerId);
+    timer = setTimeout(repeat, HOLD_DELAY_MS);
+    activeHold = cancel;
+  });
+
+  const release = () => {
+    if (timer === null) return;
+    const didRepeat = repeated;
+    const changed = $('strudel-code').value !== codeAtStart;
+    cancel();
+    if (didRepeat && changed && onHoldEnd) onHoldEnd();
+  };
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('lostpointercapture', release);
+  button.addEventListener('contextmenu', (event) => event.preventDefault());
+
+  button.addEventListener('click', () => {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    step(false);
+  });
+}
+
+const bumpTempo = (direction, repeating) => quickEdit((code) => bumpBpm(code, direction), {
+  playAfter: !repeating,
+});
+const replayTempo = () => playEditedPattern($('strudel-code').value, { message: 'Playing: edited tempo' });
+
+bindHoldRepeat($('strudel-bpm-down'), (repeating) => bumpTempo(-1, repeating), replayTempo);
+bindHoldRepeat($('strudel-bpm-up'), (repeating) => bumpTempo(1, repeating), replayTempo);
 function moveHighlight(direction) {
   const tokens = editableTokens($('strudel-code').value);
   if (!tokens.length) return;
@@ -521,24 +662,42 @@ function moveHighlight(direction) {
   renderTokenPicker();
 }
 
-$('strudel-note-prev').addEventListener('click', () => moveHighlight(-1));
-$('strudel-note-next').addEventListener('click', () => moveHighlight(1));
+bindHoldRepeat($('strudel-note-prev'), () => moveHighlight(-1));
+bindHoldRepeat($('strudel-note-next'), () => moveHighlight(1));
 
 // One smart button: its label and cycle follow the highlighted token's kind.
-$('strudel-select-note').addEventListener('click', async () => {
+function selectedChangeMessage(kind, value) {
+  const detail = kind === 'bank' ? ` to ${displayBankName(value)}`
+    : kind === 'sound' ? ` to ${value}` : '';
+  return `Playing: ${TOKEN_LABELS[kind]} changed${detail}`;
+}
+
+const cycleSelected = (repeating) => {
   const tokens = editableTokens($('strudel-code').value);
   if (!tokens.length) return;
   const index = Math.min(tokenIndex, tokens.length - 1);
   const token = tokens[index];
   const next = nextTokenValue(token);
-  const detail = token.kind === 'bank' ? ` to ${displayBankName(next)}`
-    : token.kind === 'sound' ? ` to ${next}` : '';
-  const message = `Playing: ${TOKEN_LABELS[token.kind]} changed${detail}`;
-  await quickEdit((code) => setEditableToken(code, index, next), {
-    beforePlay: () => ensureBankSamples(next),
-    message,
+  quickEdit((code) => setEditableToken(code, index, next), {
+    playAfter: !repeating,
+    // Bank samples are only needed to play, so hold steps skip the load.
+    beforePlay: repeating ? undefined : () => ensureBankSamples(next),
+    message: selectedChangeMessage(token.kind, next),
   });
-});
+};
+
+const replaySelected = () => {
+  const code = $('strudel-code').value;
+  const tokens = editableTokens(code);
+  const index = Math.min(tokenIndex, tokens.length - 1);
+  const token = tokens[index];
+  playEditedPattern(code, {
+    beforePlay: () => ensureBankSamples(token.value),
+    message: selectedChangeMessage(token.kind, token.value),
+  });
+};
+
+bindHoldRepeat($('strudel-select-note'), cycleSelected, replaySelected);
 
 $('strudel-restore-note').addEventListener('click', async () => {
   const tokens = editableTokens($('strudel-code').value);
@@ -567,9 +726,11 @@ $('strudel-code').addEventListener('scroll', () => {
   $('strudel-code-highlight').scrollTop = $('strudel-code').scrollTop;
 });
 window.addEventListener('resize', renderCodeHighlight);
+$('strudel-code').addEventListener('input', () => $('strudel-presets').classList.add('is-dirty'));
 $('strudel-oct-down').addEventListener('click', () => quickEdit((code) => shiftAllNotes(code, -12)));
 $('strudel-oct-up').addEventListener('click', () => quickEdit((code) => shiftAllNotes(code, 12)));
 $('strudel-density').addEventListener('change', (event) => {
+  refreshDensityValue();
   quickEdit((code) => setDensity(code, Number(event.target.value)));
 });
 $('strudel-add-note').addEventListener('click', () => quickEdit(addNote));
@@ -608,16 +769,16 @@ $('strudel-apply').addEventListener('click', async () => {
   const code = $('strudel-code').value;
   if (!code.trim()) {
     setError('There is no code to apply.');
-    $('strudel-editor-state').textContent = 'There is no code to apply.';
+    editorState('There is no code to apply.', 'error');
     return;
   }
   setError('');
   try {
     await playPattern({ code, sampleSpec: presets[index].requiresSamples });
     refreshQuickEditLabels();
-    $('strudel-editor-state').textContent = 'Applied. Save preset to keep it.';
+    editorState('Applied. Save preset to keep it.', 'success');
   } catch (err) {
-    $('strudel-editor-state').textContent = err.message;
+    editorState(err.message, 'error');
     setError(err.message);
   }
 });
@@ -855,6 +1016,7 @@ $('strudel-tilt-disable').addEventListener('click', () => {
 });
 
 function cleanup() {
+  activeHold?.();
   stop();
   midi.panic(1, 16);
   tilt.disable();
@@ -868,6 +1030,7 @@ document.addEventListener('visibilitychange', () => {
 // --- Tab navigation ---------------------------------------------------------
 const tabButtons = [...document.querySelectorAll('#strudel-tabs .tab')];
 function showTab(name) {
+  if (name !== 'edit') activeHold?.();
   for (const button of tabButtons) {
     const active = button.dataset.tab === name;
     button.classList.toggle('active', active);

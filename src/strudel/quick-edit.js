@@ -132,11 +132,11 @@ export function readBpm(code) {
   return match ? Math.round(Number(match[1]) * 120) : 120;
 }
 
-/** Move setcps(...) by +/- BPM, snapping to 5, clamped to 40-240. */
+/** Move setcps(...) by +/- BPM, clamped to 40-240. Keep 4 decimals so 1 BPM steps stay exact. */
 export function bumpBpm(code, delta) {
   const text = String(code ?? '');
-  const bpm = clamp(Math.round((readBpm(text) + delta) / 5) * 5, 40, 240);
-  const cps = Math.round((bpm / 120) * 100) / 100;
+  const bpm = clamp(readBpm(text) + delta, 40, 240);
+  const cps = Math.round((bpm / 120) * 1e4) / 1e4;
   const line = `setcps(${cps})`;
   return CPS_RE.test(text) ? text.replace(CPS_RE, line) : `${line}\n${text}`;
 }
