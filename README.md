@@ -45,9 +45,11 @@ MIDI monitor). The connection pill and the Play/Stop bar stay visible on every t
    live-code swap the Strudel REPL's *update* button performs: the scheduler keeps running across the change.
 4. **Import a pattern** accepts raw Strudel code or the *long* URL from strudel.cc's address bar. Short `#hash`
    share links are database-backed and cannot be decoded locally.
-5. On the **Edit** tab, **Edit code** and tap **Apply** to hear it without saving. **Save preset** stores your
-   own copy (built-in presets stay read-only); saved presets appear as dashed buttons, survive reloads via
-   `localStorage`, and can be backed up with **Download JSON** (`fm1-strudel-presets.json`).
+5. On the **Edit** tab, **Edit code** and tap **Apply** to hear it without saving. **Save copy**, next to the
+   Apply button, stores your own copy (built-in presets stay read-only); a confirmation explains that it lives
+   in this browser and offers **Done** or **Open Play**. Saved presets appear as dashed buttons on the Play tab,
+   survive reloads via `localStorage`, and can be backed up with **Download JSON**
+   (`fm1-strudel-presets.json`).
 6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes and `~` rests in
    all `note()`/`n()` lines, drum names/rests in `s()` lines, `.sound()` sample names and each name in
    `.bank()`. The smart **Select** button relabels itself `Select Note` / `Select Rest` / `Select Beat` /

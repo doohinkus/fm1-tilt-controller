@@ -169,6 +169,12 @@ function renderBankUi() {
 const setError = (text) => { $('strudel-error').textContent = text || ''; };
 const setStatus = (text) => { $('strudel-status').textContent = text; };
 
+function showSavedDialog(label) {
+  const dialog = $('strudel-saved-dialog');
+  $('strudel-saved-name').textContent = label;
+  if (!dialog.open) dialog.showModal();
+}
+
 function emptyMonitorItem() {
   const item = document.createElement('li');
   item.id = 'strudel-monitor-empty';
@@ -629,11 +635,20 @@ $('strudel-save').addEventListener('click', () => {
       index = presets.length - 1;
     }
     showPreset(presets[index]);
-    persistPresets();
+    if (!persistPresets()) return;
     $('strudel-current').textContent = `Saved "${presets[index].label}".`;
+    showSavedDialog(presets[index].label);
   } catch (err) {
     setError(err.message);
   }
+});
+
+$('strudel-saved-done').addEventListener('click', () => {
+  $('strudel-saved-dialog').close();
+});
+$('strudel-saved-open-play').addEventListener('click', () => {
+  $('strudel-saved-dialog').close();
+  showTab('play');
 });
 
 $('strudel-delete').addEventListener('click', () => {

@@ -55,10 +55,6 @@
         <p id="strudel-error" class="error" aria-live="polite"></p>
         <div id="strudel-presets" class="presets"></div>
         <div class="row">
-          <input id="strudel-preset-name" type="text" placeholder="Preset name">
-          <button id="strudel-save" type="button">Save copy</button>
-        </div>
-        <div class="row">
           <button id="strudel-import-toggle" type="button" class="secondary">Import</button>
           <button id="strudel-delete" type="button" class="secondary">Delete preset</button>
           <button id="strudel-download" type="button" class="secondary">Download JSON</button>
@@ -79,8 +75,10 @@
           <textarea id="strudel-code" rows="4" spellcheck="false" placeholder="Strudel code"></textarea>
         </div>
         <div class="row">
+          <input id="strudel-preset-name" type="text" placeholder="Preset name">
           <button id="strudel-edit-toggle" type="button" class="secondary">Edit code</button>
           <button id="strudel-apply" type="button" class="primary">Apply</button>
+          <button id="strudel-save" type="button">Save copy</button>
         </div>
         <p id="strudel-editor-state" class="hint"></p>
 
@@ -224,6 +222,16 @@
     <button id="strudel-stop" type="button">■ Stop</button>
     <button id="strudel-next" type="button">Next ▶</button>
   </div>
+
+  <dialog id="strudel-saved-dialog" class="saved-dialog" aria-labelledby="strudel-saved-title">
+    <h2 id="strudel-saved-title">Saved "<span id="strudel-saved-name"></span>"</h2>
+    <p>Stored in this browser on this device (localStorage). It appears as a dashed button on the Play tab and survives reloads.</p>
+    <p>Use <b>Download JSON</b> on the Play tab to back it up or move it to another device. Built-in presets stay read-only.</p>
+    <div class="row">
+      <button id="strudel-saved-done" type="button" class="primary">Done</button>
+      <button id="strudel-saved-open-play" type="button" class="secondary">Open Play</button>
+    </div>
+  </dialog>
 
   <script src="./fm1/WebUpdate.js"></script>
   <script src="./fm1/simulator.js"></script>
