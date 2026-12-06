@@ -35,7 +35,10 @@ import {
   readBpm,
   setDensity,
   setEditableToken,
+  setSoundOptions,
+  addSoundOptions,
   shiftAllNotes,
+  soundNames,
 } from './quick-edit.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +60,7 @@ let bankWritten = false;
 let tokenIndex = 0;
 let originalValues = []; // value each editable token had when the pattern was loaded
 let playT0 = null; // diagnostic: when the last Play/preset switch began
-const TOKEN_LABELS = { note: 'Note', beat: 'Beat', bank: 'Bank' };
+const TOKEN_LABELS = { note: 'Note', rest: 'Rest', beat: 'Beat', sound: 'Sound', bank: 'Bank' };
 
 const bankStatus = (text) => { $('fm1-bank-status').textContent = text; };
 const bankProgress = (value) => { $('fm1-progress').value = Math.round(value * 100); };
@@ -362,6 +365,7 @@ function renderPresets() {
 
 function showPreset(preset) {
   $('strudel-code').value = preset.code;
+  setSoundOptions(soundNames(preset.code));
   $('strudel-preset-name').value = isUserPreset(preset)
     ? preset.label
     : `${preset.label} (copy)`;
@@ -375,34 +379,49 @@ function showPreset(preset) {
   $('strudel-current').textContent = `Ready: ${preset.label} — press Play.`;
 }
 
-async function switchTo(next) {
-  if (switching) return;
+function loadPreset(next) {
+  const wrapped = ((next % presets.length) + presets.length) % presets.length;
+  index = wrapped;
+  const preset = presets[wrapped];
+  showPreset(preset);
+  return preset;
+}
+
+// Play evaluates whatever is in the editor, so Stop -> Play and Apply -> Play
+// keep unsaved edits. Only choosing a preset (or tilt) loads fresh preset code.
+async function playPattern({ code = $('strudel-code').value, label = 'edited pattern', sampleSpec = null } = {}) {
+  if (switching) return false;
   switching = true;
   try {
-    const wrapped = ((next % presets.length) + presets.length) % presets.length;
-    index = wrapped;
-    const preset = presets[wrapped];
     playT0 = performance.now();
-    logMonitor(`PLAY ${preset.label}`);
+    logMonitor(`PLAY ${label}`);
     setError('');
-    showPreset(preset);
-    if (preset.requiresSamples) {
-      const maps = Array.isArray(preset.requiresSamples)
-        ? preset.requiresSamples.join(' + ')
-        : preset.requiresSamples;
+    if (sampleSpec) {
+      const maps = Array.isArray(sampleSpec) ? sampleSpec.join(' + ') : sampleSpec;
       $('strudel-samples-state').textContent = `Loading ${maps}…`;
-      await loadSamples(preset.requiresSamples);
+      await loadSamples(sampleSpec);
       $('strudel-samples-state').textContent = `Loaded ${maps}`;
     }
-    await play(preset.code);
+    await play(code);
     logMonitor('evaluated');
     setPlaying(true);
     $('strudel-midi-state').textContent = `Web MIDI: ${midiStatus()}`;
-    $('strudel-current').textContent = `Playing: ${preset.label}`;
+    $('strudel-current').textContent = `Playing: ${label}`;
+    return true;
   } catch (err) {
     setError(err.message);
+    throw err;
   } finally {
     switching = false;
+  }
+}
+
+async function switchTo(next) {
+  const preset = loadPreset(next);
+  try {
+    await playPattern({ code: preset.code, label: preset.label, sampleSpec: preset.requiresSamples });
+  } catch {
+    // playPattern already reported the error on screen.
   }
 }
 
@@ -455,7 +474,9 @@ $('strudel-test-all').addEventListener('click', () => {
   }
 });
 
-$('strudel-play').addEventListener('click', () => switchTo(index));
+$('strudel-play').addEventListener('click', () => {
+  playPattern({ sampleSpec: presets[index].requiresSamples }).catch(() => {});
+});
 $('strudel-stop').addEventListener('click', () => {
   stop();
   setPlaying(false);
@@ -504,7 +525,8 @@ $('strudel-select-note').addEventListener('click', async () => {
   const index = Math.min(tokenIndex, tokens.length - 1);
   const token = tokens[index];
   const next = nextTokenValue(token);
-  const detail = token.kind === 'bank' ? ` to ${displayBankName(next)}` : '';
+  const detail = token.kind === 'bank' ? ` to ${displayBankName(next)}`
+    : token.kind === 'sound' ? ` to ${next}` : '';
   const message = `Playing: ${TOKEN_LABELS[token.kind]} changed${detail}`;
   await quickEdit((code) => setEditableToken(code, index, next), {
     beforePlay: () => ensureBankSamples(next),
@@ -529,6 +551,7 @@ $('strudel-restore-note').addEventListener('click', async () => {
 
 $('strudel-code').addEventListener('input', () => {
   // A hand edit becomes the new baseline that Restore returns to.
+  addSoundOptions(soundNames($('strudel-code').value));
   originalValues = editableTokens($('strudel-code').value).map((token) => token.value);
   syncTokenSelection();
   renderTokenPicker();
@@ -584,10 +607,8 @@ $('strudel-apply').addEventListener('click', async () => {
   }
   setError('');
   try {
-    await play(code);
-    setPlaying(true);
+    await playPattern({ code, sampleSpec: presets[index].requiresSamples });
     refreshQuickEditLabels();
-    $('strudel-current').textContent = 'Playing: edited pattern';
     $('strudel-editor-state').textContent = 'Applied. Save preset to keep it.';
   } catch (err) {
     $('strudel-editor-state').textContent = err.message;

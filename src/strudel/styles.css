@@ -77,6 +77,8 @@ textarea { width: 100%; resize: vertical; }
 }
 .code-highlight mark.beat { background: #6b4f2f; box-shadow: 0 0 0 1px #b98b4f; }
 .code-highlight mark.bank { background: #4f3f6f; box-shadow: 0 0 0 1px #9a86c4; }
+.code-highlight mark.rest { background: #3f4a5a; box-shadow: 0 0 0 1px #7c8ba0; }
+.code-highlight mark.sound { background: #5a3f4f; box-shadow: 0 0 0 1px #b47c9a; }
 #strudel-code {
   position: relative; display: block; width: 100%; min-height: 6em;
   background: transparent; color: #edf0f5; caret-color: #8fd3a0;

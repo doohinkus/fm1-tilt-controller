@@ -10,6 +10,8 @@ import {
   editableTokens,
   nextTokenValue,
   setEditableToken,
+  setSoundOptions,
+  soundNames,
 } from '../src/strudel/quick-edit.js';
 
 const beats = '$: s("bd*4,[~ sd]*2,hh*8,oh*2").bank("FM1_808")';
@@ -130,6 +132,72 @@ test('edits leave other lines untouched', () => {
   assert.match(next, /setcps\(0\.6\)/);
   assert.match(next, /\.bank\("FM1_808"\)/);
   assert.match(next, /ccv\(sine\.slow\(4\)\)\.ccn\(74\)\.midi\(\)/);
+});
+
+const effectsCode = PRESETS.find((preset) => preset.id === 'pattern-effects').code;
+
+test('the token picker sees rests and .sound() names in every note pattern', () => {
+  const tokens = editableTokens(effectsCode);
+  assert.equal(tokens.filter((token) => token.kind === 'rest').length, 2);
+  assert.deepEqual(tokens.filter((token) => token.kind === 'sound').map((token) => token.token),
+    ['casio', 'jazz']);
+  const secondLine = effectsCode.split('\n')[1];
+  assert.ok(tokens.some((token) => token.kind === 'note' && token.start > effectsCode.indexOf(secondLine)));
+  assert.equal(tokens.length, 22);
+});
+
+test('a rest cycles through the distinct values in its note pattern', () => {
+  const tokens = editableTokens(effectsCode);
+  const rest = tokens.find((token) => token.kind === 'rest');
+  assert.equal(nextTokenValue(rest), 0);
+  const first = tokens.find((token) => token.kind === 'note' && token.value === 0);
+  assert.equal(nextTokenValue(first), 1);
+  const secondLineAt = effectsCode.indexOf(effectsCode.split('\n')[1]);
+  const last = tokens.filter((token) => token.kind === 'note'
+    && token.value === 4 && token.start < secondLineAt).at(-1);
+  assert.equal(nextTokenValue(last), '~');
+  assert.equal(
+    setEditableToken(effectsCode, tokens.indexOf(rest), 0),
+    effectsCode.replace('[~ 3]', '[0 3]'),
+  );
+  assert.equal(
+    setEditableToken(effectsCode, tokens.indexOf(last), '~'),
+    effectsCode.replace(' 4").sound("casio")', ' ~").sound("casio")'),
+  );
+});
+
+test('a rest in a named note pattern becomes a note name', () => {
+  const code = 'note("c4 ~ e4")';
+  const tokens = editableTokens(code);
+  const rest = tokens.find((token) => token.kind === 'rest');
+  assert.equal(nextTokenValue(rest), 60);
+  assert.equal(setEditableToken(code, tokens.indexOf(rest), 60), 'note("c4 c4 e4")');
+});
+
+test('.sound() names cycle through the names used in the code', () => {
+  const tokens = editableTokens(effectsCode);
+  const sound = tokens.find((token) => token.kind === 'sound');
+  assert.equal(sound.token, 'casio');
+  assert.equal(nextTokenValue(sound), 'jazz');
+  assert.equal(nextTokenValue(tokens.at(-1)), 'casio');
+  const next = setEditableToken(effectsCode, tokens.indexOf(sound), 'jazz');
+  assert.match(next, /\.sound\("jazz"\)\.pan\(0\)/);
+  assert.match(next, /\.sound\("jazz"\)\.pan\(1\)\.rev\(\)/);
+});
+
+test('sound cycling keeps preset names after one is edited away', () => {
+  const tokens = editableTokens(effectsCode);
+  const soundIndex = tokens.findIndex((token) => token.kind === 'sound');
+  setSoundOptions(soundNames(effectsCode));
+  try {
+    const edited = setEditableToken(effectsCode, soundIndex, 'jazz');
+    const sound = editableTokens(edited).find((token) => token.kind === 'sound');
+    assert.equal(sound.token, 'jazz');
+    assert.equal(nextTokenValue(sound), 'casio');
+    assert.match(setEditableToken(edited, soundIndex, 'casio'), /\.sound\("casio"\)\.pan\(0\)/);
+  } finally {
+    setSoundOptions([]);
+  }
 });
 
 test('bankSampleSpec maps sample banks to the drum machine map', () => {

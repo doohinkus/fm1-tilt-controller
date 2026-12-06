@@ -48,13 +48,18 @@ MIDI monitor). The connection pill and the Play/Stop bar stay visible on every t
 5. On the **Edit** tab, **Edit code** and tap **Apply** to hear it without saving. **Save preset** stores your
    own copy (built-in presets stay read-only); saved presets appear as dashed buttons, survive reloads via
    `localStorage`, and can be backed up with **Download JSON** (`fm1-strudel-presets.json`).
-6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes, drum names and `~`
-   rests in all `s()` lines, and each name in `.bank()`. The smart **Select** button relabels itself
-   `Select Note` / `Select Beat` / `Select Bank` and cycles the highlighted token, replaying the pattern;
-   **Restore** puts back the value the preset loaded with. Beat options are the FM-1 808 names and their
+6. **Notes & beats** quick edits: `‹`/`›` walk every editable token in code order — notes and `~` rests in
+   all `note()`/`n()` lines, drum names/rests in `s()` lines, `.sound()` sample names and each name in
+   `.bank()`. The smart **Select** button relabels itself `Select Note` / `Select Rest` / `Select Beat` /
+   `Select Sound` / `Select Bank` and cycles the highlighted token, replaying the pattern; **Restore** puts
+   back the value the preset loaded with. A rest cycles through the distinct values in its pattern;
+   sound names cycle through the preset's names (plus any typed into the editor), so editing one still
+   cycles back. Beat options are the FM-1 808 names and their
    aliases (e.g. `misc`, `perc`, `ch`) plus `~`;
    bank options are `FM1_TRK1` (display name for the code token `FM1_808`), `RolandTR808` and `RolandTR909`,
    and cycling to a sample bank loads its pack automatically.
+7. **Play** replays whatever is in the editor, so Stop → Play and Apply → Play keep unsaved edits. Choosing
+   another preset (or a tilt trigger) loads that preset's code; use **Save copy** to keep an edit.
 
 `src/strudel/engine.js` builds the REPL from the individual `@strudel/core`, `@strudel/webaudio`,
 `@strudel/transpiler`, `@strudel/mini` and `@strudel/midi` packages. `@strudel/web` is deliberately **not**
